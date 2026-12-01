@@ -28,7 +28,7 @@ const int kMaxLasers = 32;
 const int kPlatformNum = 4;
 
 const int kPlayerMaxHp = 5;
-const int kIntroFrames = 120;
+const int kIntroFrames = 180;
 // ステージ数
 const int kTotalStages = 3;
 
@@ -622,12 +622,13 @@ static void MeleeBox(const Player& pl, float* x, float* y, float* w, float* h) {
 	*x = (pl.dir == 1) ? pl.x + pl.w - ov : pl.x - *w + ov;
 }
 
-static void HurtPlayer(Player& pl) {
+static void HurtPlayer(Player& pl, int hitSound) {
 	CancelAttack(pl);
 	pl.hp--;
 	pl.invincible = 90;
 	pl.vy = -10.0f;
 	pl.onGround = false;
+	Novice::PlayAudio(hitSound, false, 1.0f);
 }
 
 int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
@@ -697,6 +698,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int lightSound = Novice::LoadAudio("./Resources/sound/lightSound.MP3");
 	int heavySound = Novice::LoadAudio("./Resources/sound/heavySound.MP3");
 	int parrySound = Novice::LoadAudio("./Resources/sound/parrySound.MP3");
+	int hitSound = Novice::LoadAudio("./Resources/sound/hitSound.MP3");
 
 	int lightHandle = -1;
 	int heavyHandle = -1;
@@ -791,6 +793,10 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int hitStopTimer = 0;
 	int playFrames = 0;
 	int frame = 0;
+	//暗転演出用の変数
+	bool isStageStarting = false;
+	int fadeAlpha = 0;
+	const int kFadeSpeed = 10;
 
 	while (Novice::ProcessMessage() == 0) {
 		Novice::BeginFrame();
@@ -862,56 +868,69 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				scene = kStageSelect;
 			}
 		}
-		else if (scene == kStageSelect) {
+		else if (scene == kStageSelect)
+		{
 			// ステージセレクトBGM再生（未再生ならループ再生）
 			if (!Novice::IsPlayingAudio(stageSelectBgmHandle)) {
 				stageSelectBgmHandle = Novice::PlayAudio(stageSelectBgmSound, true, 0.5f);
 			}
 
-			if ((preKeys[DIK_A] == 0 && keys[DIK_A] != 0) || (preKeys[DIK_LEFT] == 0 && keys[DIK_LEFT] != 0)) {
-				selectedStage = (selectedStage - 1 + kTotalStages) % kTotalStages;
-				cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
+			// ▼ 暗転中ではないときだけ操作を受け付ける
+			if (!isStageStarting) {
+				if ((preKeys[DIK_A] == 0 && keys[DIK_A] != 0) || (preKeys[DIK_LEFT] == 0 && keys[DIK_LEFT] != 0)) {
+					selectedStage = (selectedStage - 1 + kTotalStages) % kTotalStages;
+					cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
+				}
+				if ((preKeys[DIK_D] == 0 && keys[DIK_D] != 0) || (preKeys[DIK_RIGHT] == 0 && keys[DIK_RIGHT] != 0)) {
+					selectedStage = (selectedStage + 1) % kTotalStages;
+					cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
+				}
+				if (pressStart) {
+					confirmationHandle = Novice::PlayAudio(confirmationSound, false, 0.8f);
+					isStageStarting = true; // すぐにkPlayへ行かず、暗転フラグを立てる
+				}
+				if (preKeys[DIK_BACKSPACE] == 0 && keys[DIK_BACKSPACE] != 0) {
+					cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 1.0f);
+					if (Novice::IsPlayingAudio(stageSelectBgmHandle)) {
+						Novice::StopAudio(stageSelectBgmHandle);
+					}
+					scene = kTitle;
+				}
 			}
-			if ((preKeys[DIK_D] == 0 && keys[DIK_D] != 0) || (preKeys[DIK_RIGHT] == 0 && keys[DIK_RIGHT] != 0)) {
-				selectedStage = (selectedStage + 1) % kTotalStages;
-				cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
-			}
-			if (pressStart) {
-				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 0.8f);
-				// セレクトBGMを停止してプレイ画面へ
-				if (Novice::IsPlayingAudio(stageSelectBgmHandle)) {
-					Novice::StopAudio(stageSelectBgmHandle);
+			else {
+				// ▼ 画面を徐々に暗くする
+				fadeAlpha += kFadeSpeed;
+				if (fadeAlpha >= 255) {
+					fadeAlpha = 255;
+					isStageStarting = false;
+
+					// 完全に真っ暗になってからBGM停止・初期化・プレイ画面へ切り替え
+					if (Novice::IsPlayingAudio(stageSelectBgmHandle)) {
+						Novice::StopAudio(stageSelectBgmHandle);
+					}
+					if (Novice::IsPlayingAudio(jesseBgmHandle))
+					{
+						Novice::StopAudio(jesseBgmHandle);
+					}
+					currentStage = selectedStage;
+					ResetGame(player, ebullets, lasers, boss, groundY, currentStage);
+					for (int i = 0; i < kMaxDamagePopups; i++) popups[i].timer = 0;
+					introTimer = kIntroFrames;
+					if (currentStage == 0)
+					{
+						SpawnIntroBats(introBats, boss);
+					}
+					else
+					{
+						for (int i = 0; i < kMaxIntroBats; i++) introBats[i].active = false;
+					}
+					playFrames = 0;
+					shake = 0;
+					hitStopTimer = 0;
+					gShakeX = 0;
+					gShakeY = 0;
+					scene = kPlay;
 				}
-				if (Novice::IsPlayingAudio(jesseBgmHandle))
-				{
-					Novice::StopAudio(jesseBgmHandle);
-				}
-				currentStage = selectedStage;
-				ResetGame(player, ebullets, lasers, boss, groundY, currentStage);
-				for (int i = 0; i < kMaxDamagePopups; i++) popups[i].timer = 0;
-				introTimer = kIntroFrames;
-				if (currentStage == 0)
-				{
-					SpawnIntroBats(introBats, boss);
-				}
-				else
-				{
-					for (int i = 0; i < kMaxIntroBats; i++) introBats[i].active = false;
-				}
-				playFrames = 0;
-				shake = 0;
-				hitStopTimer = 0;
-				gShakeX = 0;
-				gShakeY = 0;
-				scene = kPlay;
-			}
-			if (preKeys[DIK_BACKSPACE] == 0 && keys[DIK_BACKSPACE] != 0) {
-				cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 1.0f);
-				// セレクトBGMを停止してタイトルへ戻る
-				if (Novice::IsPlayingAudio(stageSelectBgmHandle)) {
-					Novice::StopAudio(stageSelectBgmHandle);
-				}
-				scene = kTitle;
 			}
 		}
 		else if (scene == kGameOver || scene == kVictory)
@@ -929,14 +948,20 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				scene = kStageSelect;
 			}
 		}
-		else if (scene == kPlay) {
+		else if (scene == kPlay)
+		{
+			if (fadeAlpha > 0) {
+				fadeAlpha -= kFadeSpeed;
+				if (fadeAlpha < 0) fadeAlpha = 0;
+			}
 			if (hitStopTimer > 0)
 			{
 				hitStopTimer--;
 			}
 			else
 			{
-				bool isTimeStopped = (boss.type == 2 && boss.timeStopTimer > 0);
+				// 登場演出中もプレイヤーを動けなくする
+				bool isTimeStopped = (boss.type == 2 && boss.timeStopTimer > 0) || (currentStage == 0 && introTimer > 0);
 
 				if (!isTimeStopped)
 				{
@@ -1188,7 +1213,36 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				if (introTimer > 0)
 				{
 					introTimer--;
-					if (currentStage == 0 && introTimer == 80) {
+
+					if (currentStage == 0 && introTimer < 120)
+					{
+						bool anyBatActive = false;
+						for (int i = 0; i < kMaxIntroBats; i++)
+						{
+							if (!introBats[i].active) continue;
+							anyBatActive = true;
+							introBats[i].x += introBats[i].vx;
+							introBats[i].y += introBats[i].vy;
+							if (introBats[i].x < -64.0f || introBats[i].x > kScreenW + 64.0f ||
+								introBats[i].y < -64.0f || introBats[i].y > kScreenH + 64.0f)
+							{
+								introBats[i].active = false;
+							}
+						}
+						if (anyBatActive) {
+							if (!Novice::IsPlayingAudio(batHandle)) {
+								batHandle = Novice::PlayAudio(batSound, true, 2.0f);
+							}
+						}
+						else {
+							if (Novice::IsPlayingAudio(batHandle)) {
+								Novice::StopAudio(batHandle);
+							}
+						}
+					}
+
+					// 登場演出が終わった瞬間にBGM再生開始
+					if (currentStage == 0 && introTimer == 0) {
 						if (!Novice::IsPlayingAudio(jesseBgmHandle)) {
 							jesseBgmHandle = Novice::PlayAudio(jesseBgmSound, true, 0.5f);
 						}
@@ -1997,7 +2051,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							}
 						}
 					}
-					if (currentStage == 0 && introTimer < 80)
+					if (currentStage == 0 && introTimer < 120)
 					{
 						bool anyBatActive = false;
 						for (int i = 0; i < kMaxIntroBats; i++)
@@ -2067,7 +2121,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 								if (canHit && player.invincible == 0 && player.dashTimer == 0) {
 									if (HitLineBox(lz.x1, lz.y1, lz.x2, lz.y2, lz.width * 0.5f, player.x, player.y, player.w, player.h)) {
-										HurtPlayer(player);
+										HurtPlayer(player, hitSound);
 									}
 								}
 							}
@@ -2143,7 +2197,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							}
 							else if (player.invincible == 0 && player.dashTimer == 0 &&
 								HitBox(player.x, player.y, player.w, player.h, b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f)) {
-								HurtPlayer(player);
+								HurtPlayer(player, hitSound);
 								if (!b.wave) b.active = false;
 							}
 						}
@@ -2153,7 +2207,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						bool bossRushActive = (boss.state == 1 && (boss.currentPattern == 0 || boss.currentPattern == 1) && boss.subState == 2);
 						if (bossRushActive && !boss.isBroken && !boss.hidden && HitBox(player.x, player.y, player.w, player.h, boss.x, boss.y, boss.w, boss.h)) {
 							if (player.invincible == 0 && player.dashTimer == 0) {
-								HurtPlayer(player);
+								HurtPlayer(player, hitSound);
 							}
 						}
 					}
@@ -2171,7 +2225,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							shake = 10;
 						}
 						else if (player.invincible == 0 && player.dashTimer == 0) {
-							HurtPlayer(player);
+							HurtPlayer(player, hitSound);
 						}
 					}
 				}
@@ -2384,6 +2438,23 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							drawFrame = kJesseFrameCount - 1;
 						}
 					}
+					else if (introTimer > 0)
+					{
+						currentTex = (boss.dir == 1) ? jesseChargeAttackRightTexture : jesseChargeAttackLeftTexture;
+						const int kAnimStartTimer = 30;
+						if (introTimer >= kAnimStartTimer)
+						{
+							drawFrame = 0;
+						}
+						else
+						{
+							int elapsed = kAnimStartTimer - introTimer;
+							drawFrame = 1 + (elapsed * (kJesseFrameCount - 1)) / kAnimStartTimer;
+							if (drawFrame >= kJesseFrameCount) {
+								drawFrame = kJesseFrameCount - 1;
+							}
+						}
+					}
 					else if (boss.isBroken)
 					{
 						currentTex = (boss.dir == 1) ? jesseBreakRightTexture : jesseBreakLeftTexture;
@@ -2464,8 +2535,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			for (int i = 0; i < kMaxIntroBats; i++)
 			{
 				if (!introBats[i].active) continue;
-				int jitterX = (introTimer >= 80) ? ((rand() % 7) - 3) : 0;
-				int jitterY = (introTimer >= 80) ? ((rand() % 7) - 3) : 0;
+				int jitterX = (introTimer >= 120) ? ((rand() % 7) - 3) : 0;
+				int jitterY = (introTimer >= 120) ? ((rand() % 7) - 3) : 0;
 				Novice::DrawSpriteRect(
 					static_cast<int>(introBats[i].x - kBatFrameWidth * 0.5f) + gShakeX + jitterX,
 					static_cast<int>(introBats[i].y - kBatFrameHeight * 0.5f) + gShakeY + jitterY,
@@ -2747,19 +2818,45 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			}
 			GetFont().Printf(20, 62, "TIME: %.1f", playFrames / 60.0f);
 
-			const char* bossNames[3] = { "Jesse", "CRUSHER BOSS", "WIZARD BOSS" };
-			PrintfCenter(640, 6, "STAGE %d : %s", currentStage + 1, bossNames[currentStage]);
-			Novice::DrawBox(440, 36, 400, 18, 0.0f, 0x444444FF, kFillModeSolid);
-			Novice::DrawBox(440, 36, 400 * boss.hp / boss.maxHp, 18, 0.0f, 0xE03030FF, kFillModeSolid);
-			Novice::DrawBox(440, 36, 400, 18, 0.0f, 0xFFFFFFFF, kFillModeWireFrame);
+			// ステージ1は登場演出中はボスHPを表示しない
+			bool showBossHud = !(currentStage == 0 && introTimer > 0);
+			if (showBossHud) {
+				float hudRatio = 1.0f;
+				int slideOffsetY = 0;
+				unsigned int hudAlpha = 0xFF;
 
-			int breakW = boss.isBroken
-				? (400 * boss.breakTimer / kBreakDuration)
-				: (400 * boss.breakGauge / boss.maxBreakGauge);
-			unsigned int breakColor = boss.isBroken ? 0x44EEFFFF : 0xFFCC22FF;
-			Novice::DrawBox(440, 58, 400, 10, 0.0f, 0x333333FF, kFillModeSolid);
-			Novice::DrawBox(440, 58, breakW, 10, 0.0f, breakColor, kFillModeSolid);
-			Novice::DrawBox(440, 58, 400, 10, 0.0f, 0xCCCCCCFF, kFillModeWireFrame);
+				if (currentStage == 0 && playFrames < 30) {
+					float t = playFrames / 30.0f;
+					hudRatio = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+					slideOffsetY = static_cast<int>(-30.0f * (1.0f - hudRatio));
+					hudAlpha = static_cast<unsigned int>(255.0f * hudRatio);
+				}
+
+				const char* bossNames[3] = { "Jesse", "CRUSHER BOSS", "WIZARD BOSS" };
+				PrintfCenter(640, 6 + slideOffsetY, "STAGE %d : %s", currentStage + 1, bossNames[currentStage]);
+
+				// HPバー背景
+				Novice::DrawBox(440, 36 + slideOffsetY, 400, 18, 0.0f, 0x44444400 | hudAlpha, kFillModeSolid);
+
+				int hpW = static_cast<int>((400 * boss.hp / boss.maxHp) * hudRatio);
+				unsigned int hpColor = (currentStage == 0 && playFrames < 30)
+					? (0xFF666600 | hudAlpha)
+					: (0xE0303000 | hudAlpha);
+				Novice::DrawBox(440, 36 + slideOffsetY, hpW, 18, 0.0f, hpColor, kFillModeSolid);
+				Novice::DrawBox(440, 36 + slideOffsetY, 400, 18, 0.0f, 0xFFFFFF00 | hudAlpha, kFillModeWireFrame);
+
+				// ブレイクゲージ
+				int targetBreakW = boss.isBroken
+					? (400 * boss.breakTimer / kBreakDuration)
+					: (400 * boss.breakGauge / boss.maxBreakGauge);
+				int breakW = static_cast<int>(targetBreakW * hudRatio);
+				unsigned int breakColor = boss.isBroken
+					? (0x44EEFF00 | hudAlpha)
+					: (0xFFCC2200 | hudAlpha);
+				Novice::DrawBox(440, 58 + slideOffsetY, 400, 10, 0.0f, 0x33333300 | hudAlpha, kFillModeSolid);
+				Novice::DrawBox(440, 58 + slideOffsetY, breakW, 10, 0.0f, breakColor, kFillModeSolid);
+				Novice::DrawBox(440, 58 + slideOffsetY, 400, 10, 0.0f, 0xCCCCCC00 | hudAlpha, kFillModeWireFrame);
+			}
 
 			if (boss.type == 0 && boss.isDying) {
 				float bcx = boss.x + boss.w * 0.5f;
@@ -2814,14 +2911,20 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			}
 		}
 		else if (scene == kStageSelect) {
-			PrintfCenter(640, 70, "=== STAGE SELECT ===");
+			PrintfCenter(640, 35, "=== STAGE SELECT ===");
 			const char* stageNames[kTotalStages] = { "STAGE 1", "STAGE 2", "STAGE 3" };
 			const char* bossTypes[kTotalStages] = { "Jesse", "Crusher Type", "Wizard Type" };
-			const int boxW = 300;
-			const int boxH = 340;
-			const int boxGap = 50;
+
+			// 画面サイズ
+			const int boxW = 380;
+			const int boxH = 520;
+			const int boxGap = 35;
 			const int boxStartX = (kScreenW - (boxW * kTotalStages + boxGap * (kTotalStages - 1))) / 2;
-			const int boxY = 180;
+			const int boxY = 120;
+
+			// 元のサイズ
+			const float scaleX = static_cast<float>(boxW) / 300.0f;
+			const float scaleY = static_cast<float>(boxH) / 340.0f;
 
 			for (int i = 0; i < kTotalStages; i++) {
 				bool isSelected = (i == selectedStage);
@@ -2836,19 +2939,18 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				// 四角の中にキャラクター画像を透けさせて描画
 				unsigned int shadowColor = isSelected ? 0xFFFFFF99 : 0xFFFFFF44;
 				if (i == 0) {
-					// ステージ1のキャラを四角の中央付近に描画
-					float scale = 2.0f;
-					int imgW = static_cast<int>(64 * scale);
-					int imgH = static_cast<int>(96 * scale);
+					float spriteScale = 2.0f * (scaleX < scaleY ? scaleX : scaleY);
+					int imgW = static_cast<int>(64 * spriteScale);
+					int imgH = static_cast<int>(96 * spriteScale);
 					int drawX = centerX - imgW / 2;
-					int drawY = boxY + (boxH - imgH) / 2 + 10;
+					int drawY = boxY + (boxH - imgH) / 2 + static_cast<int>(10 * scaleY);
 
 					Novice::DrawSprite(
 						drawX,
 						drawY,
 						jesseshadowTexture,
-						scale,
-						scale,
+						spriteScale,
+						spriteScale,
 						0.0f,
 						shadowColor
 					);
@@ -2862,11 +2964,13 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					// Novice::DrawSprite(...);
 				}
 
-				// 3. 枠線と文字を上から描画
+				// 3. 枠線と文字を上から描画（元の比率位置に配置）
 				Novice::DrawBox(boxX, boxY, boxW, boxH, 0.0f, frameColor, kFillModeWireFrame);
-				PrintfCenter(centerX, boxY + 45, "%s", stageNames[i]);
-				PrintfCenter(centerX, boxY + 130, "%s", bossTypes[i]);
-				if (isSelected) PrintfCenter(centerX, boxY + 270, "^^ SELECT");
+				PrintfCenter(centerX, boxY + static_cast<int>(45 * scaleY), "%s", stageNames[i]);
+				PrintfCenter(centerX, boxY + static_cast<int>(130 * scaleY), "%s", bossTypes[i]);
+				if (isSelected) {
+					PrintfCenter(centerX, boxY + static_cast<int>(270 * scaleY), "^^ SELECT");
+				}
 			}
 		}
 		else if (scene == kGameOver) {
@@ -2878,6 +2982,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			Novice::DrawBox(400, 240, 480, 200, 0.0f, 0x000000CC, kFillModeSolid);
 			PrintfCenter(640, 270, "STAGE CLEAR!");
 			PrintfCenter(640, 390, "PRESS SPACE TO RETURN TO SELECT");
+		}
+
+		// 暗幕の描画を
+		if (fadeAlpha > 0) {
+			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x00000000 | static_cast<unsigned int>(fadeAlpha), kFillModeSolid);
 		}
 
 		Novice::EndFrame();
