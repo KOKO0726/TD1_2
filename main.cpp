@@ -1019,8 +1019,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						player.dashTimer = 10;
 						player.dashCooldown = 35;
 						int d = player.dir;
-						if (keys[DIK_A]) d = -1;
-						if (keys[DIK_D]) d = 1;
+						if (keys[DIK_A]) d = isScreenReversex ? 1 : -1;
+						if (keys[DIK_D]) d = isScreenReversex ? -1 : 1;
 						player.dashDir = d;
 						player.dir = d;
 						if (!player.onGround) player.airDashLeft--;
@@ -1411,13 +1411,15 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 										boss.state = 6;
 										boss.timer = 60;
 									}
-								}
+								break;
+							}
 							case 1:
 								boss.dir = (pcx > bcx) ? 1 : -1;
 								boss.x += boss.dir * 2.5f;
 								boss.timer--;
 								if (boss.timer <= 0) {
-									boss.state = (rand() % 6 == 0) ? 5 : 6;
+									//boss.state = (rand() % 6 == 0) ? 5 : 6;
+									boss.state = rand() % 4 + 2;
 									if (boss.state == 1) { boss.timer = 30; boss.dir = (pcx > bcx) ? 1 : -1; }
 									else { boss.timer = 25; }
 								}
@@ -1452,9 +1454,18 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 								}
 								break;
 							case 5:
-								boss.timer--;
+								/*boss.timer--;
 								if (boss.timer <= 0) { boss.state = 0; boss.timer = 60; }
+								break;*/
+								boss.timer--;
+
+								if (boss.timer <= 0) {
+									boss.state = 6;
+									boss.timer = 60; // 反転攻撃の時間に合わせて調整
+								}
 								break;
+
+
 							case 6:
 								PrintfCenter(640, 200, "REVERSE ATTACK!!");
 								if (!isReverseAttackUsed) {
@@ -2741,8 +2752,20 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			float spriteDrawX = player.x + (player.w - kPlayerFrameWidth) * 0.5f;
 			float spriteDrawY = player.y + player.h - kPlayerFrameHeight;
 			float rx = ReverseX(spriteDrawX, static_cast<float>(kPlayerFrameWidth));
-			float ry = ReverseY(spriteDrawY, static_cast<float>(kPlayerFrameHeight));
-
+			//float ry = ReverseY(spriteDrawY, static_cast<float>(kPlayerFrameHeight));
+			 float ry;
+			//攻撃時時期も反転させる用のあれ
+			float playerRotation = 0.0f;
+			if (isScreenReversex && isScreenReversey) {
+				playerRotation = kPi;
+			}
+			if (isScreenReversey) {
+				// 反転時は当たり判定の位置を基準に画像を配置する
+				ry = ReverseY(player.y, player.h) + player.h + 20;
+			}
+			else {
+				ry = spriteDrawY;
+			}
 			if (player.dashTimer > 0) {
 				for (int i = 1; i <= 3; i++) {
 					float afterX = ReverseX(spriteDrawX - player.dashDir * i * 18.0f, static_cast<float>(kPlayerFrameWidth));
@@ -2773,7 +2796,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					playerTex,
 					1.0f / 6.0f,
 					1.0f,
-					0.0f,
+					playerRotation,
 					playerColor
 				);
 			}
