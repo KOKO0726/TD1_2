@@ -1037,13 +1037,21 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						if (keys[DIK_A]) {
 							adir = -1;
 						}
+						if (isScreenReversex) {
+							adir *= -1;
+						}
 						else if (keys[DIK_D]) {
 							adir = 1;
+						}
+						if (isScreenReversex) {
+							adir *= -1;
 						}
 						else {
 							adir = (boss.x + boss.w * 0.5f > player.x + player.w * 0.5f) ? 1 : -1;
 						}
-
+						if (isScreenReversex) {
+							adir *= -1;
+						}
 						bool canNext = player.atkHit && player.atkStep > 0 &&
 							((!player.atkAir && player.atkStep < 8) || (player.atkAir && player.atkStep < 4)) &&
 							(player.atkTimer <= 6 || player.comboWindow > 0);
@@ -2761,7 +2769,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			}
 			if (isScreenReversey) {
 				// 反転時は当たり判定の位置を基準に画像を配置する
-				ry = ReverseY(player.y, player.h) + player.h + 20;
+				ry = ReverseY(player.y, player.h)
+					+ player.h +20;
 			}
 			else {
 				ry = spriteDrawY;
