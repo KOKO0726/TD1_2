@@ -3029,7 +3029,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				if (i == 0) 
 				{
 					PrintfCenter(centerX, boxY + static_cast<int>(230 * scaleY), "エンキョリコウゲキガトクイ");
-					PrintfCenter(centerX, boxY + static_cast<int>(255 * scaleY), "コウゲキウケスギルト...");
+					PrintfCenter(centerX, boxY + static_cast<int>(255 * scaleY), "コウゲキウケスギルトオコル");
 				}
 				if (isSelected)
 				{
