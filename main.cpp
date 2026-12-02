@@ -1419,8 +1419,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 										boss.state = 6;
 										boss.timer = 60;
 									}
-								break;
-							}
+									break;
+								}
 							case 1:
 								boss.dir = (pcx > bcx) ? 1 : -1;
 								boss.x += boss.dir * 2.5f;
@@ -2460,18 +2460,28 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					else if (introTimer > 0)
 					{
 						currentTex = (boss.dir == 1) ? jesseChargeAttackRightTexture : jesseChargeAttackLeftTexture;
-						const int kAnimStartTimer = 30;
+						const int kAnimStartTimer = 90;
+						const int kWaitAfterAnim = 60; 
+
 						if (introTimer >= kAnimStartTimer)
 						{
+							// アニメーション開始前0コマ目で待機
 							drawFrame = 0;
 						}
-						else
+						else if (introTimer > kWaitAfterAnim)
 						{
+							// 90 〜 60 の間で1から3コマ目を再生
+							int animDuration = kAnimStartTimer - kWaitAfterAnim;
 							int elapsed = kAnimStartTimer - introTimer;
-							drawFrame = 1 + (elapsed * (kJesseFrameCount - 1)) / kAnimStartTimer;
+							drawFrame = 1 + (elapsed * (kJesseFrameCount - 1)) / animDuration;
 							if (drawFrame >= kJesseFrameCount) {
 								drawFrame = kJesseFrameCount - 1;
 							}
+						}
+						else
+						{
+							// 残り60フレーム止めて間を作る
+							drawFrame = kJesseFrameCount - 1;
 						}
 					}
 					else if (boss.isBroken)
@@ -2761,7 +2771,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			float spriteDrawY = player.y + player.h - kPlayerFrameHeight;
 			float rx = ReverseX(spriteDrawX, static_cast<float>(kPlayerFrameWidth));
 			//float ry = ReverseY(spriteDrawY, static_cast<float>(kPlayerFrameHeight));
-			 float ry;
+			float ry;
 			//攻撃時時期も反転させる用のあれ
 			float playerRotation = 0.0f;
 			if (isScreenReversex && isScreenReversey) {
@@ -2770,7 +2780,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			if (isScreenReversey) {
 				// 反転時は当たり判定の位置を基準に画像を配置する
 				ry = ReverseY(player.y, player.h)
-					+ player.h +20;
+					+ player.h + 20;
 			}
 			else {
 				ry = spriteDrawY;
@@ -2938,11 +2948,14 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			}
 
 			PrintfCenter(640, 150, "=== BOSS BATTLE ===");
-			if ((frame / 30) % 2 == 0) {
+			if ((frame / 30) % 2 == 0)
+			{
 				PrintfCenter(640, 360, "PRESS SPACE TO START");
 			}
 		}
-		else if (scene == kStageSelect) {
+		//ステージ選択画面の描画
+		else if (scene == kStageSelect)
+		{
 			PrintfCenter(640, 35, "=== STAGE SELECT ===");
 			const char* stageNames[kTotalStages] = { "STAGE 1", "STAGE 2", "STAGE 3" };
 			const char* bossTypes[kTotalStages] = { "Jesse", "Crusher Type", "Wizard Type" };
@@ -2954,14 +2967,12 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			const int boxStartX = (kScreenW - (boxW * kTotalStages + boxGap * (kTotalStages - 1))) / 2;
 			const int boxY = 120;
 
-			// 元のサイズ
 			const float scaleX = static_cast<float>(boxW) / 300.0f;
 			const float scaleY = static_cast<float>(boxH) / 340.0f;
 
 			for (int i = 0; i < kTotalStages; i++) {
 				bool isSelected = (i == selectedStage);
 				unsigned int boxColor = isSelected ? 0x336699DD : 0x222233BB;
-				unsigned int frameColor = isSelected ? 0xFFFFFFFF : 0x888888FF;
 				int boxX = boxStartX + i * (boxW + boxGap);
 				int centerX = boxX + boxW / 2;
 
@@ -2971,18 +2982,18 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				// 四角の中にキャラクター画像を透けさせて描画
 				unsigned int shadowColor = isSelected ? 0xFFFFFF99 : 0xFFFFFF44;
 				if (i == 0) {
-					float spriteScale = 2.0f * (scaleX < scaleY ? scaleX : scaleY);
+					float spriteScale = 1.0f * (scaleX < scaleY ? scaleX : scaleY);
 					int imgW = static_cast<int>(64 * spriteScale);
 					int imgH = static_cast<int>(96 * spriteScale);
 					int drawX = centerX - imgW / 2;
-					int drawY = boxY + (boxH - imgH) / 2 + static_cast<int>(10 * scaleY);
+					int drawY = boxY + (boxH - imgH) / 2 + static_cast<int>(-30 * scaleY);
 
 					Novice::DrawSprite(
-						drawX,
-						drawY,
+						drawX - 20,
+						drawY - 50,
 						jesseshadowTexture,
-						spriteScale,
-						spriteScale,
+						static_cast<float>(spriteScale * 1.5),
+						static_cast<float>(spriteScale * 1.5),
 						0.0f,
 						shadowColor
 					);
@@ -2995,13 +3006,34 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					// ステージ3用のシルエット画像
 					// Novice::DrawSprite(...);
 				}
-
-				// 3. 枠線と文字を上から描画（元の比率位置に配置）
-				Novice::DrawBox(boxX, boxY, boxW, boxH, 0.0f, frameColor, kFillModeWireFrame);
-				PrintfCenter(centerX, boxY + static_cast<int>(45 * scaleY), "%s", stageNames[i]);
-				PrintfCenter(centerX, boxY + static_cast<int>(130 * scaleY), "%s", bossTypes[i]);
-				if (isSelected) {
-					PrintfCenter(centerX, boxY + static_cast<int>(270 * scaleY), "^^ SELECT");
+				// 枠線と文字を上から描画
+				//ステージごとの枠線の色を変える
+				if (i == 0)
+				{
+					Novice::DrawBox(boxX, boxY, boxW, boxH, 0.0f, RED, kFillModeWireFrame);
+				}
+				else if (i == 1)
+				{
+					Novice::DrawBox(boxX, boxY, boxW, boxH, 0.0f, GREEN, kFillModeWireFrame);
+				}
+				else if (i == 2)
+				{
+					Novice::DrawBox(boxX, boxY, boxW, boxH, 0.0f, BLUE, kFillModeWireFrame);
+				}
+				PrintfCenter(centerX, boxY + static_cast<int>(10 * scaleY), "%s", stageNames[i]);
+				// ステージ番号とキャラ画像の間の位置に調整
+				PrintfCenter(centerX, boxY + static_cast<int>(35 * scaleY), "%s", bossTypes[i]);
+				//ステージキャラの特徴
+				PrintfCenter(centerX + 10, boxY + static_cast<int>(200 * scaleY), "トクチョウ");
+				// ステージ1のトクチョウ
+				if (i == 0) 
+				{
+					PrintfCenter(centerX, boxY + static_cast<int>(230 * scaleY), "エンキョリコウゲキガトクイ");
+					PrintfCenter(centerX, boxY + static_cast<int>(255 * scaleY), "コウゲキウケスギルト...");
+				}
+				if (isSelected)
+				{
+					PrintfCenter(centerX, boxY + static_cast<int>(310 * scaleY), "^^ SELECT");
 				}
 			}
 		}
