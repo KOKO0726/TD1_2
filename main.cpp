@@ -8,7 +8,7 @@
 
 #include "FontRenderer.h"
 
-const char kWindowTitle[] = "1262_cutie_cat_counter";
+const char kWindowTitle[] = "1262_きゅーてぃーきゃっとかうんたー";
 
 // ==================================================
 // 定数
@@ -167,8 +167,8 @@ struct DamagePopup {
 	int timer;
 	bool isCritical;
 };
-
-enum Scene { kTitle, kStageSelect, kPlay, kGameOver, kVictory };
+//それぞれのシーン
+enum Scene { kTitle, kStageSelect, kPlay, kTutorial, kGameOver, kVictory };
 
 // ==================================================
 // 描画ヘルパー(画面シェイク対応)
@@ -540,6 +540,32 @@ static void ResetGame(Player& pl, EBullet* ebullets, Laser* lasers, Boss& boss, 
 	}
 }
 
+struct TutorialState {
+	int step;
+	bool isMsgOpen;
+	int hitCount;
+	int shotTimer;
+};
+
+static void ResetTutorial(Player& pl, EBullet* ebullets, Laser* lasers, Boss& bag, TutorialState& tut, float groundY) {
+	ResetGame(pl, ebullets, lasers, bag, groundY, 0);
+
+	// サンドバッグ用のステータス調整
+	bag.w =64.0f;
+	bag.h = 64.0f;
+	bag.x = 850.0f;
+	bag.y = groundY - bag.h;
+	bag.maxHp = 1500;
+	bag.hp = bag.maxHp;
+	bag.maxBreakGauge = 150; // パリィ1回でブレイク
+	bag.breakGauge = bag.maxBreakGauge;
+
+	tut.step = 0;
+	tut.isMsgOpen = true;
+	tut.hitCount = 0;
+	tut.shotTimer = 60;
+}
+
 static void CancelAttack(Player& pl) {
 	pl.atkTimer = 0;
 	pl.atkStep = 0;
@@ -660,6 +686,12 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	const int kMeteorAnimationSpeed = 5;
 	const int kMeteorFrameWidth = 64;
 	const int kMeteorFrameHeight = 64;
+
+	//チュートリアルのサンドバックリソース
+	int punchingBagTexture = Novice::LoadTexture("./Resources/images/punchingBag.png");
+	//ポーズ用のリソース
+	int pauseTexture = Novice::LoadTexture("./Resources/images/pause.png");
+	int operatingInstructionsTexture = Novice::LoadTexture("./Resources/images/operatingInstructions.png");
 	//==================================================
 	//ステージ１のエネミー
 	//==================================================
@@ -793,10 +825,17 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int hitStopTimer = 0;
 	int playFrames = 0;
 	int frame = 0;
+	// チュートリアル用変数
+	TutorialState tut = {};
 	//暗転演出用の変数
 	bool isStageStarting = false;
+	bool isReturningToTitle = false;
 	int fadeAlpha = 0;
 	const int kFadeSpeed = 10;
+	// ポーズ管理用変数
+	bool isPaused = false;
+	bool isShowInstructions = false;
+	int pauseCursor = 0;
 
 	while (Novice::ProcessMessage() == 0) {
 		Novice::BeginFrame();
@@ -810,6 +849,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 		bool pressStart = (preKeys[DIK_SPACE] == 0 && keys[DIK_SPACE] != 0) || (preKeys[DIK_RETURN] == 0 && keys[DIK_RETURN] != 0);
 		if (scene == kTitle) {
+			// タイトル画面のフェードイン
+			if (fadeAlpha > 0) {
+				fadeAlpha -= kFadeSpeed;
+				if (fadeAlpha < 0) fadeAlpha = 0;
+			}
 			// タイトルBGM再生（未再生ならループ再生）
 			if (!Novice::IsPlayingAudio(titleBgmHandle)) {
 				titleBgmHandle = Novice::PlayAudio(titleBgmSound, true, 0.5f);
@@ -866,6 +910,29 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					Novice::StopAudio(titleBgmHandle);
 				}
 				scene = kStageSelect;
+			}
+
+			// チュートリアル画面の操作受付
+			if (pressStart) {
+				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 0.8f);
+				if (Novice::IsPlayingAudio(titleBgmHandle)) {
+					Novice::StopAudio(titleBgmHandle);
+				}
+				// リセット処理
+				currentStage = 0;
+				introTimer = 0;
+				playFrames = 0;
+				shake = 0;
+				hitStopTimer = 0;
+				gShakeX = 0;
+				gShakeY = 0;
+				isPaused = false;
+				isShowInstructions = false;
+				for (int i = 0; i < kMaxIntroBats; i++) introBats[i].active = false;
+
+				ResetTutorial(player, ebullets, lasers, boss, tut, groundY);
+				for (int i = 0; i < kMaxDamagePopups; i++) popups[i].timer = 0;
+				scene = kTutorial;
 			}
 		}
 		else if (scene == kStageSelect)
@@ -929,7 +996,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					hitStopTimer = 0;
 					gShakeX = 0;
 					gShakeY = 0;
+					isPaused = false;
+					isShowInstructions = false;
+					pauseCursor = 0;
 					scene = kPlay;
+
 				}
 			}
 		}
@@ -950,336 +1021,1396 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		}
 		else if (scene == kPlay)
 		{
-			if (fadeAlpha > 0) {
-				fadeAlpha -= kFadeSpeed;
-				if (fadeAlpha < 0) fadeAlpha = 0;
+			//暗転開始中なら画面を暗くし、真っ暗になったらタイトルへ遷移
+			if (isReturningToTitle) {
+				fadeAlpha += kFadeSpeed;
+				if (fadeAlpha >= 255) {
+					fadeAlpha = 255;
+					isReturningToTitle = false;
+
+					if (Novice::IsPlayingAudio(jesseBgmHandle)) Novice::StopAudio(jesseBgmHandle);
+					if (Novice::IsPlayingAudio(batHandle)) Novice::StopAudio(batHandle);
+					if (Novice::IsPlayingAudio(jesseChargeHandle)) Novice::StopAudio(jesseChargeHandle);
+
+					isPaused = false;
+					isShowInstructions = false;
+					isStageStarting = false;
+					shake = 0;
+					gShakeX = 0;
+					gShakeY = 0;
+					hitStopTimer = 0;
+					isScreenReversex = false;
+					isScreenReversey = false;
+					isReverseAttackUsed = false;
+					scene = kTitle;
+				}
 			}
-			if (hitStopTimer > 0)
-			{
-				hitStopTimer--;
-			}
-			else
-			{
-				// 登場演出中もプレイヤーを動けなくする
-				bool isTimeStopped = (boss.type == 2 && boss.timeStopTimer > 0) || (currentStage == 0 && introTimer > 0);
+			else {
+				if (fadeAlpha > 0) {
+					fadeAlpha -= kFadeSpeed;
+					if (fadeAlpha < 0) fadeAlpha = 0;
+				}
 
-				if (!isTimeStopped)
+				// ポーズ画面の開閉と操作
+				if (isShowInstructions) {
+					// 操作説明表示中
+					if ((preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) ||
+						(preKeys[DIK_BACKSPACE] == 0 && keys[DIK_BACKSPACE] != 0) ||
+						pressStart) {
+						cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
+						isShowInstructions = false;
+					}
+				}
+				else if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) {
+					cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
+					isPaused = !isPaused;
+					pauseCursor = 0;
+				}
+				else if (isPaused)
 				{
-					player.vx = 0.0f;
-					if (keys[DIK_A])
-					{
-						player.vx = -kMoveSpeed;
-						player.dir = -1;
-						if (isScreenReversex)
-						{
-							player.vx = kMoveSpeed;
-							player.dir = 1;
-						}
+					// 上移動
+					if ((preKeys[DIK_W] == 0 && keys[DIK_W] != 0) || (preKeys[DIK_UP] == 0 && keys[DIK_UP] != 0)) {
+						pauseCursor = (pauseCursor - 1 + 3) % 3;
+						cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
 					}
-					if (keys[DIK_D])
-					{
-						player.vx = kMoveSpeed;
-						player.dir = 1;
-						if (isScreenReversex)
-						{
-							player.vx = -kMoveSpeed;
-							player.dir = -1;
-						}
+					// 下移動
+					if ((preKeys[DIK_S] == 0 && keys[DIK_S] != 0) || (preKeys[DIK_DOWN] == 0 && keys[DIK_DOWN] != 0)) {
+						pauseCursor = (pauseCursor + 1) % 3;
+						cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
 					}
 
-					bool jumpTrigger = (preKeys[DIK_W] == 0 && keys[DIK_W] != 0) || (preKeys[DIK_SPACE] == 0 && keys[DIK_SPACE] != 0);
-					bool jumpHeld = keys[DIK_W] != 0 || keys[DIK_SPACE] != 0;
-
-					if (player.dashCooldown > 0) player.dashCooldown--;
-					if (player.parryCooldown > 0) player.parryCooldown--;
-					if (player.parryTimer > 0) player.parryTimer--;
-					if (player.parryFlash > 0) player.parryFlash--;
-
-					if (jumpTrigger && player.dashTimer == 0) {
-						if (player.onGround) {
-							CancelAttack(player);
-							player.vy = kJumpPower;
-							player.onGround = false;
-							player.jumpCount = 1;
+					// 決定
+					if (pressStart) {
+						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 0.8f);
+						if (pauseCursor == 0) {
+							// キャンセル
+							isPaused = false;
 						}
-						else if (player.jumpCount < 2) {
-							CancelAttack(player);
-							player.vy = kJumpPower * 0.9f;
-							player.jumpCount = 2;
+						else if (pauseCursor == 1) {
+							// ソウサセツメイ表示
+							isShowInstructions = true;
 						}
-					}
-
-					if (!player.onGround && player.vy < 0.0f && !jumpHeld) {
-						player.vy += 1.2f;
-					}
-
-					bool dashTrigger = (preKeys[DIK_LSHIFT] == 0 && keys[DIK_LSHIFT] != 0);
-					if (dashTrigger && player.dashTimer == 0 && player.dashCooldown == 0 && player.parryTimer == 0 && (player.onGround || player.airDashLeft > 0)) {
-						CancelAttack(player);
-						player.dashTimer = 10;
-						player.dashCooldown = 35;
-						int d = player.dir;
-						if (keys[DIK_A]) d = isScreenReversex ? 1 : -1;
-						if (keys[DIK_D]) d = isScreenReversex ? -1 : 1;
-						player.dashDir = d;
-						player.dir = d;
-						if (!player.onGround) player.airDashLeft--;
-					}
-
-					if (Novice::IsTriggerMouse(1) && player.parryCooldown == 0 && player.dashTimer == 0) {
-						CancelAttack(player);
-						player.parryTimer = 12;
-						player.parryCooldown = 45;
-					}
-
-					if (Novice::IsTriggerMouse(0) && player.dashTimer == 0 && player.parryTimer == 0 && !boss.isDying) {
-						int adir = player.dir;
-						if (keys[DIK_A]) {
-							adir = -1;
-						}
-						if (isScreenReversex) {
-							adir *= -1;
-						}
-						else if (keys[DIK_D]) {
-							adir = 1;
-						}
-						if (isScreenReversex) {
-							adir *= -1;
-						}
-						else {
-							adir = (boss.x + boss.w * 0.5f > player.x + player.w * 0.5f) ? 1 : -1;
-						}
-						if (isScreenReversex) {
-							adir *= -1;
-						}
-						bool canNext = player.atkHit && player.atkStep > 0 &&
-							((!player.atkAir && player.atkStep < 8) || (player.atkAir && player.atkStep < 4)) &&
-							(player.atkTimer <= 6 || player.comboWindow > 0);
-
-						if (canNext) {
-							StartAttack(player, player.atkAir, player.atkStep + 1, adir);
-						}
-						else if (player.atkTimer == 0 && player.comboWindow == 0) {
-							if (player.onGround) {
-								StartAttack(player, false, 1, adir);
-							}
-							else if (player.airComboLeft > 0) {
-								player.airComboLeft--;
-								StartAttack(player, true, 1, adir);
-							}
-						}
-					}
-
-					if (player.atkTimer > 0) {
-						player.atkTimer--;
-						if (player.atkTimer == 0) {
-							if (player.atkAir && player.atkHit && player.atkStep < 4) {
-								player.comboWindow = 22;
-							}
-							else if (!player.atkAir && player.atkHit && player.atkStep < 8) {
-								player.comboWindow = 22;
-							}
-							else {
-								player.atkStep = 0;
-							}
-						}
-					}
-					else if (player.comboWindow > 0) {
-						player.comboWindow--;
-						if (player.comboWindow == 0) player.atkStep = 0;
-					}
-
-					bool hover = false;
-					if (player.atkTimer > 0) {
-						if (!player.atkAir) {
-							player.vx = 0.0f;
-						}
-						else {
-							player.vx *= 0.4f;
-							hover = true;
-						}
-					}
-					else if (player.comboWindow > 0) {
-						player.vx *= 0.4f;
-						hover = true;
-					}
-
-					bool dashing = player.dashTimer > 0;
-					if (player.knockbackTimer > 0) {
-						player.vx = player.knockbackVx;
-						player.knockbackVx *= 0.92f;
-						player.knockbackTimer--;
-					}
-					else if (dashing) {
-						player.vx = player.dashDir * 18.0f;
-						player.vy = 0.0f;
-						player.dashTimer--;
-					}
-					else if (hover) {
-						player.vy = 0.0f;
-					}
-					player.x += player.vx;
-					player.x = Clamp(player.x, 0.0f, kScreenW - player.w);
-
-					float prevBottom = player.y + player.h;
-					if (!dashing && !hover) player.vy += kGravity;
-					if (player.vy > kMaxFall) player.vy = kMaxFall;
-					player.y += player.vy;
-					player.onGround = false;
-
-					float landY;
-					if (player.vy >= 0.0f && LandOnPlatform(platforms, activePlatformNum, player.x, player.w, prevBottom, player.y + player.h, &landY)) {
-						player.y = landY - player.h;
-						player.vy = 0.0f;
-						player.onGround = true;
-						player.jumpCount = 0;
-						player.airDashLeft = 1;
-						player.airComboLeft = 1;
-						if (player.atkAir) CancelAttack(player);
-					}
-					if (!player.onGround && player.jumpCount == 0) player.jumpCount = 1;
-
-					if (player.invincible > 0) player.invincible--;
-				}
-
-				if (boss.flash > 0) boss.flash--;
-				if (shake > 0) shake--;
-				if (!isTimeStopped) playFrames++;
-				for (int i = 0; i < kMaxDamagePopups; i++) {
-					if (popups[i].timer > 0) popups[i].timer--;
-				}
-
-				if (!isTimeStopped && player.atkTimer > 0 && player.atkTimer <= player.atkHi && player.atkTimer >= player.atkLo) {
-					float ax, ay, aw, ah;
-					MeleeBox(player, &ax, &ay, &aw, &ah);
-
-					if (introTimer == 0 && !boss.hidden && !boss.isDying && !player.atkHit && HitBox(ax, ay, aw, ah, boss.x, boss.y, boss.w, boss.h)) {
-						bool finisher = (!player.atkAir && player.atkStep == 8) || (player.atkAir && player.atkStep == 4);
-						player.atkHit = true;
-						int dmg = player.atkDmg;
-						if (boss.isBroken)
-						{
-							dmg = static_cast<int>(player.atkDmg * 1.5f);
-							heavyHandle = Novice::PlayAudio(heavySound, false, 0.7f);
-						}
-						else if (boss.type == 0)
-						{
-							dmg = player.atkDmg / 10;
-							lightHandle = Novice::PlayAudio(lightSound, false, 0.7f);
-						}
-						else if (boss.type == 2) {
-							dmg = player.atkDmg / 3;
-							lightHandle = Novice::PlayAudio(lightSound, false, 0.7f);
-						}
-						else {
-							lightHandle = Novice::PlayAudio(lightSound, false, 0.7f);
-						}
-						boss.hp -= dmg;
-						SpawnDamagePopup(popups, boss, dmg, boss.isBroken);
-
-						if (boss.type == 0 && !boss.isBroken) {
-							boss.hitCount++;
-							if (boss.hitCount >= 10) {
-								boss.hitCount = 0;
-								CancelAttack(player);
-
-								float pushDir = (player.x + player.w * 0.5f < boss.x + boss.w * 0.5f) ? -1.0f : 1.0f;
-								player.knockbackTimer = 25;
-								player.knockbackVx = pushDir * 80.0f;
-								player.vy = -12.0f;
-								player.onGround = false;
-								player.invincible = 45;
-								shake = 16;
-								boss.repelEffectTimer = 25;
-								boss.repelEffectX = boss.x + boss.w * 0.5f;
-								boss.repelEffectY = boss.y + boss.h * 0.5f;
-								jesseAnimFrame = 0;
-								jesseAnimTimer = 0;
-								jesseBlowoffHandle = Novice::PlayAudio(jesseBlowoffSound, false, 0.7f);
-							}
-						}
-
-						boss.flash = 6;
-						shake = finisher ? 16 : 6;
-						if (player.invincible < 15) player.invincible = 15;
-
-						if (boss.type != 2 && !(boss.type == 0 && boss.isBroken))
-						{
-							float knock = finisher ? 60.0f : (!player.atkAir ? 20.0f : 6.0f);
-							boss.x = Clamp(boss.x + player.dir * knock, 0.0f, kScreenW - boss.w);
-						}
-					}
-
-					for (int i = 0; i < kMaxEBullets; i++) {
-						EBullet& eb = ebullets[i];
-						if (!eb.active || eb.wave || eb.reflected || eb.unparryable) continue;
-						if (HitBox(ax, ay, aw, ah, eb.x - eb.r, eb.y - eb.r, eb.r * 2.0f, eb.r * 2.0f)) {
-							eb.active = false;
+						else if (pauseCursor == 2) {
+							//すぐにシーンを切り替えず暗転フラグを立てる
+							isReturningToTitle = true;
 						}
 					}
 				}
-				if (introTimer > 0)
+				else if (hitStopTimer > 0)
 				{
-					introTimer--;
-
-					if (currentStage == 0 && introTimer < 120)
-					{
-						bool anyBatActive = false;
-						for (int i = 0; i < kMaxIntroBats; i++)
-						{
-							if (!introBats[i].active) continue;
-							anyBatActive = true;
-							introBats[i].x += introBats[i].vx;
-							introBats[i].y += introBats[i].vy;
-							if (introBats[i].x < -64.0f || introBats[i].x > kScreenW + 64.0f ||
-								introBats[i].y < -64.0f || introBats[i].y > kScreenH + 64.0f)
-							{
-								introBats[i].active = false;
-							}
-						}
-						if (anyBatActive) {
-							if (!Novice::IsPlayingAudio(batHandle)) {
-								batHandle = Novice::PlayAudio(batSound, true, 2.0f);
-							}
-						}
-						else {
-							if (Novice::IsPlayingAudio(batHandle)) {
-								Novice::StopAudio(batHandle);
-							}
-						}
-					}
-
-					// 登場演出が終わった瞬間にBGM再生開始
-					if (currentStage == 0 && introTimer == 0) {
-						if (!Novice::IsPlayingAudio(jesseBgmHandle)) {
-							jesseBgmHandle = Novice::PlayAudio(jesseBgmSound, true, 0.5f);
-						}
-					}
+					hitStopTimer--;
 				}
 				else
 				{
-					float bcx = boss.x + boss.w * 0.5f;
-					float bcy = boss.y + boss.h * 0.5f;
-					float pcx = player.x + player.w * 0.5f;
-					float pcy = player.y + player.h * 0.5f;
-					float aim = atan2f(pcy - bcy, pcx - bcx);
-
-					if (boss.isDying) {
-						Novice::StopAudio(jesseBgmHandle);
-						boss.dieTimer++;
-						if (boss.dieTimer == 1)
+					bool isTimeStopped = (boss.type == 2 && boss.timeStopTimer > 0) || (currentStage == 0 && introTimer > 0);
+					if (!isTimeStopped)
+					{
+						player.vx = 0.0f;
+						if (keys[DIK_A])
 						{
-							jesseDownHandle = Novice::PlayAudio(jesseDownSound, false, 1.0f);
-						}
-						if (boss.y + boss.h < groundY) {
-							boss.vy += kGravity;
-							boss.y += boss.vy;
-							if (boss.y + boss.h >= groundY) {
-								boss.y = groundY - boss.h;
-								boss.vy = 0.0f;
+							player.vx = -kMoveSpeed;
+							player.dir = -1;
+							if (isScreenReversex)
+							{
+								player.vx = kMoveSpeed;
+								player.dir = 1;
 							}
 						}
-						if (boss.dieTimer >= 120) {
+						if (keys[DIK_D])
+						{
+							player.vx = kMoveSpeed;
+							player.dir = 1;
+							if (isScreenReversex)
+							{
+								player.vx = -kMoveSpeed;
+								player.dir = -1;
+							}
+						}
+
+						bool jumpTrigger = (preKeys[DIK_W] == 0 && keys[DIK_W] != 0) || (preKeys[DIK_SPACE] == 0 && keys[DIK_SPACE] != 0);
+						bool jumpHeld = keys[DIK_W] != 0 || keys[DIK_SPACE] != 0;
+
+						if (player.dashCooldown > 0) player.dashCooldown--;
+						if (player.parryCooldown > 0) player.parryCooldown--;
+						if (player.parryTimer > 0) player.parryTimer--;
+						if (player.parryFlash > 0) player.parryFlash--;
+
+						if (jumpTrigger && player.dashTimer == 0) {
+							if (player.onGround) {
+								CancelAttack(player);
+								player.vy = kJumpPower;
+								player.onGround = false;
+								player.jumpCount = 1;
+							}
+							else if (player.jumpCount < 2) {
+								CancelAttack(player);
+								player.vy = kJumpPower * 0.9f;
+								player.jumpCount = 2;
+							}
+						}
+
+						if (!player.onGround && player.vy < 0.0f && !jumpHeld) {
+							player.vy += 1.2f;
+						}
+
+						bool dashTrigger = (preKeys[DIK_LSHIFT] == 0 && keys[DIK_LSHIFT] != 0);
+						if (dashTrigger && player.dashTimer == 0 && player.dashCooldown == 0 && player.parryTimer == 0 && (player.onGround || player.airDashLeft > 0)) {
+							CancelAttack(player);
+							player.dashTimer = 10;
+							player.dashCooldown = 35;
+							int d = player.dir;
+							if (keys[DIK_A]) d = isScreenReversex ? 1 : -1;
+							if (keys[DIK_D]) d = isScreenReversex ? -1 : 1;
+							player.dashDir = d;
+							player.dir = d;
+							if (!player.onGround) player.airDashLeft--;
+						}
+
+						if (Novice::IsTriggerMouse(1) && player.parryCooldown == 0 && player.dashTimer == 0) {
+							CancelAttack(player);
+							player.parryTimer = 12;
+							player.parryCooldown = 45;
+						}
+
+						if (Novice::IsTriggerMouse(0) && player.dashTimer == 0 && player.parryTimer == 0 && !boss.isDying) {
+							int adir = player.dir;
+							if (keys[DIK_A]) {
+								adir = -1;
+							}
+							if (isScreenReversex) {
+								adir *= -1;
+							}
+							else if (keys[DIK_D]) {
+								adir = 1;
+							}
+							if (isScreenReversex) {
+								adir *= -1;
+							}
+							else {
+								adir = (boss.x + boss.w * 0.5f > player.x + player.w * 0.5f) ? 1 : -1;
+							}
+							if (isScreenReversex) {
+								adir *= -1;
+							}
+							bool canNext = player.atkHit && player.atkStep > 0 &&
+								((!player.atkAir && player.atkStep < 8) || (player.atkAir && player.atkStep < 4)) &&
+								(player.atkTimer <= 6 || player.comboWindow > 0);
+
+							if (canNext) {
+								StartAttack(player, player.atkAir, player.atkStep + 1, adir);
+							}
+							else if (player.atkTimer == 0 && player.comboWindow == 0) {
+								if (player.onGround) {
+									StartAttack(player, false, 1, adir);
+								}
+								else if (player.airComboLeft > 0) {
+									player.airComboLeft--;
+									StartAttack(player, true, 1, adir);
+								}
+							}
+						}
+
+						if (player.atkTimer > 0) {
+							player.atkTimer--;
+							if (player.atkTimer == 0) {
+								if (player.atkAir && player.atkHit && player.atkStep < 4) {
+									player.comboWindow = 22;
+								}
+								else if (!player.atkAir && player.atkHit && player.atkStep < 8) {
+									player.comboWindow = 22;
+								}
+								else {
+									player.atkStep = 0;
+								}
+							}
+						}
+						else if (player.comboWindow > 0) {
+							player.comboWindow--;
+							if (player.comboWindow == 0) player.atkStep = 0;
+						}
+
+						bool hover = false;
+						if (player.atkTimer > 0) {
+							if (!player.atkAir) {
+								player.vx = 0.0f;
+							}
+							else {
+								player.vx *= 0.4f;
+								hover = true;
+							}
+						}
+						else if (player.comboWindow > 0) {
+							player.vx *= 0.4f;
+							hover = true;
+						}
+
+						bool dashing = player.dashTimer > 0;
+						if (player.knockbackTimer > 0) {
+							player.vx = player.knockbackVx;
+							player.knockbackVx *= 0.92f;
+							player.knockbackTimer--;
+						}
+						else if (dashing) {
+							player.vx = player.dashDir * 18.0f;
+							player.vy = 0.0f;
+							player.dashTimer--;
+						}
+						else if (hover) {
+							player.vy = 0.0f;
+						}
+						player.x += player.vx;
+						player.x = Clamp(player.x, 0.0f, kScreenW - player.w);
+
+						float prevBottom = player.y + player.h;
+						if (!dashing && !hover) player.vy += kGravity;
+						if (player.vy > kMaxFall) player.vy = kMaxFall;
+						player.y += player.vy;
+						player.onGround = false;
+
+						float landY;
+						if (player.vy >= 0.0f && LandOnPlatform(platforms, activePlatformNum, player.x, player.w, prevBottom, player.y + player.h, &landY)) {
+							player.y = landY - player.h;
+							player.vy = 0.0f;
+							player.onGround = true;
+							player.jumpCount = 0;
+							player.airDashLeft = 1;
+							player.airComboLeft = 1;
+							if (player.atkAir) CancelAttack(player);
+						}
+						if (!player.onGround && player.jumpCount == 0) player.jumpCount = 1;
+
+						if (player.invincible > 0) player.invincible--;
+					}
+
+					if (boss.flash > 0) boss.flash--;
+					if (shake > 0) shake--;
+					if (!isTimeStopped) playFrames++;
+					for (int i = 0; i < kMaxDamagePopups; i++) {
+						if (popups[i].timer > 0) popups[i].timer--;
+					}
+
+					if (!isTimeStopped && player.atkTimer > 0 && player.atkTimer <= player.atkHi && player.atkTimer >= player.atkLo) {
+						float ax, ay, aw, ah;
+						MeleeBox(player, &ax, &ay, &aw, &ah);
+
+						if (introTimer == 0 && !boss.hidden && !boss.isDying && !player.atkHit && HitBox(ax, ay, aw, ah, boss.x, boss.y, boss.w, boss.h)) {
+							bool finisher = (!player.atkAir && player.atkStep == 8) || (player.atkAir && player.atkStep == 4);
+							player.atkHit = true;
+							int dmg = player.atkDmg;
+							if (boss.isBroken)
+							{
+								dmg = static_cast<int>(player.atkDmg * 1.5f);
+								heavyHandle = Novice::PlayAudio(heavySound, false, 0.7f);
+							}
+							else if (boss.type == 0)
+							{
+								dmg = player.atkDmg / 10;
+								lightHandle = Novice::PlayAudio(lightSound, false, 0.7f);
+							}
+							else if (boss.type == 2) {
+								dmg = player.atkDmg / 3;
+								lightHandle = Novice::PlayAudio(lightSound, false, 0.7f);
+							}
+							else {
+								lightHandle = Novice::PlayAudio(lightSound, false, 0.7f);
+							}
+							boss.hp -= dmg;
+							SpawnDamagePopup(popups, boss, dmg, boss.isBroken);
+
+							if (boss.type == 0 && !boss.isBroken) {
+								boss.hitCount++;
+								if (boss.hitCount >= 10) {
+									boss.hitCount = 0;
+									CancelAttack(player);
+
+									float pushDir = (player.x + player.w * 0.5f < boss.x + boss.w * 0.5f) ? -1.0f : 1.0f;
+									player.knockbackTimer = 25;
+									player.knockbackVx = pushDir * 80.0f;
+									player.vy = -12.0f;
+									player.onGround = false;
+									player.invincible = 45;
+									shake = 16;
+									boss.repelEffectTimer = 25;
+									boss.repelEffectX = boss.x + boss.w * 0.5f;
+									boss.repelEffectY = boss.y + boss.h * 0.5f;
+									jesseAnimFrame = 0;
+									jesseAnimTimer = 0;
+									jesseBlowoffHandle = Novice::PlayAudio(jesseBlowoffSound, false, 0.7f);
+								}
+							}
+
+							boss.flash = 6;
+							shake = finisher ? 16 : 6;
+							if (player.invincible < 15) player.invincible = 15;
+
+							if (boss.type != 2 && !(boss.type == 0 && boss.isBroken))
+							{
+								float knock = finisher ? 60.0f : (!player.atkAir ? 20.0f : 6.0f);
+								boss.x = Clamp(boss.x + player.dir * knock, 0.0f, kScreenW - boss.w);
+							}
+						}
+
+						for (int i = 0; i < kMaxEBullets; i++) {
+							EBullet& eb = ebullets[i];
+							if (!eb.active || eb.wave || eb.reflected || eb.unparryable) continue;
+							if (HitBox(ax, ay, aw, ah, eb.x - eb.r, eb.y - eb.r, eb.r * 2.0f, eb.r * 2.0f)) {
+								eb.active = false;
+							}
+						}
+					}
+					if (introTimer > 0)
+					{
+						introTimer--;
+
+						if (currentStage == 0 && introTimer < 120)
+						{
+							bool anyBatActive = false;
+							for (int i = 0; i < kMaxIntroBats; i++)
+							{
+								if (!introBats[i].active) continue;
+								anyBatActive = true;
+								introBats[i].x += introBats[i].vx;
+								introBats[i].y += introBats[i].vy;
+								if (introBats[i].x < -64.0f || introBats[i].x > kScreenW + 64.0f ||
+									introBats[i].y < -64.0f || introBats[i].y > kScreenH + 64.0f)
+								{
+									introBats[i].active = false;
+								}
+							}
+							if (anyBatActive) {
+								if (!Novice::IsPlayingAudio(batHandle)) {
+									batHandle = Novice::PlayAudio(batSound, true, 2.0f);
+								}
+							}
+							else {
+								if (Novice::IsPlayingAudio(batHandle)) {
+									Novice::StopAudio(batHandle);
+								}
+							}
+						}
+
+						// 登場演出が終わった瞬間にBGM再生開始
+						if (currentStage == 0 && introTimer == 0) {
+							if (!Novice::IsPlayingAudio(jesseBgmHandle)) {
+								jesseBgmHandle = Novice::PlayAudio(jesseBgmSound, true, 0.5f);
+							}
+						}
+					}
+					else
+					{
+						float bcx = boss.x + boss.w * 0.5f;
+						float bcy = boss.y + boss.h * 0.5f;
+						float pcx = player.x + player.w * 0.5f;
+						float pcy = player.y + player.h * 0.5f;
+						float aim = atan2f(pcy - bcy, pcx - bcx);
+
+						if (boss.isDying) {
+							Novice::StopAudio(jesseBgmHandle);
+							boss.dieTimer++;
+							if (boss.dieTimer == 1)
+							{
+								jesseDownHandle = Novice::PlayAudio(jesseDownSound, false, 1.0f);
+							}
+							if (boss.y + boss.h < groundY) {
+								boss.vy += kGravity;
+								boss.y += boss.vy;
+								if (boss.y + boss.h >= groundY) {
+									boss.y = groundY - boss.h;
+									boss.vy = 0.0f;
+								}
+							}
+							if (boss.dieTimer >= 120) {
+								if (bestFrames[currentStage] == 0 || playFrames < bestFrames[currentStage]) {
+									bestFrames[currentStage] = playFrames;
+								}
+								shake = 0;
+								gShakeX = 0;
+								gShakeY = 0;
+								isScreenReversex = false;
+								isScreenReversey = false;
+								isReverseAttackUsed = false;
+								scene = kVictory;
+							}
+						}
+						else if (boss.isBroken) {
+							boss.breakTimer--;
+							boss.hidden = false;
+							boss.timeStopTimer = 0;
+							boss.timeStopPrepTimer = 0;
+							if (boss.y + boss.h < groundY) {
+								boss.vy += kGravity;
+								boss.y += boss.vy;
+								if (boss.y + boss.h >= groundY) {
+									boss.y = groundY - boss.h;
+									boss.vy = 0.0f;
+								}
+							}
+							if (boss.breakTimer <= 0) {
+								boss.isBroken = false;
+								boss.breakGauge = boss.maxBreakGauge;
+								boss.state = 0;
+								boss.timer = (boss.type == 2) ? 120 : 60;
+							}
+						}
+						else {
+							if (boss.type == 0) {
+								if (boss.muzzleFlashTimer > 0) boss.muzzleFlashTimer--;
+								switch (boss.state) {
+								case 0:
+									boss.dir = (pcx > bcx) ? 1 : -1;
+									boss.x += boss.dir * 1.5f;
+									boss.timer--;
+									if (boss.timer <= 0) {
+										int pick = rand() % 3;
+										if (pick == 0) {
+											boss.state = 1;
+											boss.timer = 70;
+											boss.aimAngle = aim;
+											jesseToTakeastnceHandle = Novice::PlayAudio(jesseToTakeastnceSound, false, 0.8f);
+										}
+										else if (pick == 1) {
+											boss.state = 2;
+											boss.timer = 70;
+											boss.aimAngle = aim;
+											jesseToTakeastnceHandle = Novice::PlayAudio(jesseToTakeastnceSound, false, 0.8f);
+										}
+										else {
+											boss.state = 3;
+											boss.timer = 100;
+											boss.isRareMeteor = (rand() % 7 == 0);
+											jesseChargeHandle = Novice::PlayAudio(jesseChargeSound, false, 0.7f);
+										}
+									}
+									break;
+								case 1:
+									boss.dir = (pcx > bcx) ? 1 : -1;
+									if (boss.timer > 45) {
+										boss.aimAngle = aim;
+									}
+									else if (boss.timer > 0 && boss.timer % 15 == 0) {
+										boss.aimAngle = aim;
+										FireAngle(ebullets, bcx, bcy - 20.0f, boss.aimAngle, 9.0f, 8.0f);
+										jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
+										boss.x -= boss.dir * 8.0f;
+										boss.muzzleFlashTimer = 6;
+									}
+									boss.timer--;
+									if (boss.timer <= 0) { boss.state = 0; boss.timer = 70; }
+									break;
+								case 2:
+									boss.dir = (pcx > bcx) ? 1 : -1;
+									if (boss.timer > 35) {
+										boss.aimAngle = aim;
+									}
+									else if (boss.timer == 35)
+									{
+										jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
+										for (int i = -1; i <= 1; i++) {
+											FireAngle(ebullets, bcx, bcy - 10.0f, boss.aimAngle + i * 0.2f, 7.0f, 10.0f);
+										}
+										boss.x -= boss.dir * 14.0f;
+										boss.muzzleFlashTimer = 8;
+									}
+									boss.timer--;
+									if (boss.timer <= 0) { boss.state = 0; boss.timer = 90; }
+									break;
+								case 3:
+									boss.dir = (pcx > bcx) ? 1 : -1;
+									if (boss.timer == 40)
+									{
+										if (Novice::IsPlayingAudio(jesseChargeHandle))
+										{
+											Novice::StopAudio(jesseChargeHandle);
+										}
+										jesseMeteorHandle = Novice::PlayAudio(jesseMeteorSound, false, 1.5f);
+									}
+									if (boss.timer <= 40) {
+										boss.x += boss.dir * 1.5f;
+									}
+									boss.timer--;
+									if (boss.timer <= 40 && boss.timer > 0 && boss.timer % 3 == 0) {
+										float startX = static_cast<float>(rand() % kScreenW);
+										float targetX = static_cast<float>(rand() % kScreenW);
+										float meteorVx = (targetX - startX) / 55.0f;
+										FireEBullet(ebullets, startX, -40.0f, meteorVx, 10.0f, 15.0f, false, true, false, false, false, boss.isRareMeteor);
+									}
+									if (boss.timer <= 0) { boss.state = 0; boss.timer = 70; }
+									break;
+								case 4:
+									boss.timer--;
+									if (boss.timer <= 0) { boss.state = 0; boss.timer = 60; }
+									break;
+								}
+							}
+							else if (boss.type == 1) {
+								switch (boss.state) {
+								case 0:
+									if (boss.timer <= 0) {
+										int pick = rand() % 4;
+										if (pick == 0) {
+											boss.state = 2;
+											boss.timer = 25;
+										}
+										else if (pick == 1 || pick == 2) {
+											boss.state = 3;
+											boss.timer = 25;
+										}
+										else {
+											boss.state = 6;
+											boss.timer = 60;
+										}
+										break;
+									}
+								case 1:
+									boss.dir = (pcx > bcx) ? 1 : -1;
+									boss.x += boss.dir * 2.5f;
+									boss.timer--;
+									if (boss.timer <= 0) {
+										//boss.state = (rand() % 6 == 0) ? 5 : 6;
+										boss.state = rand() % 4 + 2;
+										if (boss.state == 1) { boss.timer = 30; boss.dir = (pcx > bcx) ? 1 : -1; }
+										else { boss.timer = 25; }
+									}
+									break;
+								case 2:
+									boss.x += boss.dir * 16.0f;
+									boss.timer--;
+									if (boss.x <= 0.0f || boss.x + boss.w >= kScreenW || boss.timer <= 0) {
+										shake = 12; boss.state = 0; boss.timer = 80;
+									}
+									break;
+								case 3:
+									boss.timer--;
+									if (boss.timer <= 0) {
+										boss.vy = -22.0f;
+										boss.vx = Clamp((pcx - bcx) / 30.0f, -8.0f, 8.0f);
+										boss.state = 4;
+									}
+									break;
+								case 4:
+									boss.vy += kGravity;
+									boss.x += boss.vx;
+									boss.y += boss.vy;
+									boss.x = Clamp(boss.x, 0.0f, kScreenW - boss.w);
+									if (boss.y + boss.h >= groundY) {
+										boss.y = groundY - boss.h;
+										boss.vy = 0.0f;
+										shake = 18;
+										FireEBullet(ebullets, boss.x, groundY - 14.0f, -8.0f, 0.0f, 16.0f, true);
+										FireEBullet(ebullets, boss.x + boss.w, groundY - 14.0f, 8.0f, 0.0f, 16.0f, true);
+										boss.state = 0; boss.timer = 90;
+									}
+									break;
+								case 5:
+									/*boss.timer--;
+									if (boss.timer <= 0) { boss.state = 0; boss.timer = 60; }
+									break;*/
+									boss.timer--;
+
+									if (boss.timer <= 0) {
+										boss.state = 6;
+										boss.timer = 60; // 反転攻撃の時間に合わせて調整
+									}
+									break;
+
+
+								case 6:
+									PrintfCenter(640, 200, "REVERSE ATTACK!!");
+									if (!isReverseAttackUsed) {
+										isScreenReversex = !isScreenReversex;
+										isScreenReversey = !isScreenReversey;
+										isReverseAttackUsed = true;
+									}
+									boss.timer--;
+									if (boss.timer <= 0) {
+										boss.state = 0;
+										boss.timer = 90;
+										isReverseAttackUsed = false;
+									}
+									break;
+								}
+							}
+							else {
+								if (boss.phase == 1 && boss.hp < static_cast<int>(boss.maxHp * 0.6f)) {
+									boss.phase = 2;
+									boss.hidden = false;
+									boss.vx = 0.0f;
+									boss.vy = 0.0f;
+									boss.y = groundY - boss.h;
+									boss.state = 0;
+									boss.timer = 90;
+									boss.currentPattern = -1;
+									boss.timeStopTimer = 0;
+									boss.timeStopPrepTimer = 0;
+									boss.flash = 20;
+									shake = 18;
+									for (int i = 0; i < kMaxLasers; i++) lasers[i].active = false;
+									RefillStage3Patterns(boss);
+								}
+
+								if (boss.state == 0) {
+									boss.hidden = false;
+									boss.vx = 0.0f;
+									boss.vy = 0.0f;
+									boss.y = groundY - boss.h;
+									boss.dir = (pcx > bcx) ? 1 : -1;
+									boss.timer--;
+									if (boss.timer <= 0) {
+										boss.currentPattern = PopStage3Pattern(boss);
+										boss.state = 1;
+										boss.subState = 0;
+										boss.subTimer = 0;
+										boss.repeatCount = 0;
+										boss.timeStopPrepTimer = 0;
+									}
+								}
+								else if (boss.state == 1) {
+									if (boss.currentPattern >= 7 && boss.currentPattern <= 10 && boss.timeStopPrepTimer < 60) {
+										boss.timeStopPrepTimer++;
+										if (boss.timeStopPrepTimer == 60) {
+											boss.subTimer = 0;
+										}
+									}
+									else {
+										switch (boss.currentPattern) {
+										case 0:
+											if (boss.subState == 0) {
+												boss.hidden = true;
+												boss.subTimer++;
+												if (boss.subTimer >= 35) {
+													float behindOffset = 150.0f;
+													float spawnCx = pcx - player.dir * behindOffset;
+													if (spawnCx < 40.0f || spawnCx > kScreenW - 40.0f) {
+														spawnCx = pcx + player.dir * behindOffset;
+													}
+													boss.x = Clamp(spawnCx - boss.w * 0.5f, 0.0f, kScreenW - boss.w);
+													boss.y = groundY - boss.h;
+													boss.dir = (pcx > boss.x + boss.w * 0.5f) ? 1 : -1;
+													boss.hidden = false;
+													boss.flash = 8;
+													boss.subState = 1;
+													boss.subTimer = 0;
+												}
+											}
+											else if (boss.subState == 1) {
+												boss.subTimer++;
+												if (boss.subTimer >= 12) {
+													boss.subState = 2;
+													boss.subTimer = 0;
+												}
+											}
+											else if (boss.subState == 2) {
+												boss.x += boss.dir * 22.0f;
+												boss.subTimer++;
+												if (boss.x <= 0.0f || boss.x + boss.w >= kScreenW || boss.subTimer >= 35) {
+													shake = 10;
+													boss.state = 0;
+													boss.timer = 120;
+												}
+											}
+											break;
+
+										case 1:
+											if (boss.subState == 0) {
+												boss.hidden = true;
+												boss.subTimer++;
+												if (boss.subTimer >= 35) {
+													boss.x = Clamp(pcx - boss.w * 0.5f, 0.0f, kScreenW - boss.w);
+													boss.y = 70.0f;
+													boss.dir = (pcx > boss.x + boss.w * 0.5f) ? 1 : -1;
+													boss.hidden = false;
+													boss.flash = 8;
+													boss.subState = 1;
+													boss.subTimer = 0;
+												}
+											}
+											else if (boss.subState == 1) {
+												boss.subTimer++;
+												if (boss.subTimer >= 12) {
+													boss.subState = 2;
+													boss.vy = 26.0f;
+												}
+											}
+											else if (boss.subState == 2) {
+												boss.y += boss.vy;
+												if (boss.y + boss.h >= groundY) {
+													boss.y = groundY - boss.h;
+													boss.vy = 0.0f;
+													shake = 14;
+													boss.state = 0;
+													boss.timer = 120;
+												}
+											}
+											break;
+
+										case 2:
+											boss.dir = (pcx > bcx) ? 1 : -1;
+											boss.subTimer++;
+											if (boss.subTimer % 45 == 1) {
+												FireEBullet(ebullets, 10.0f, groundY - 14.0f, 7.0f, 0.0f, 12.0f, false, false, true);
+												FireEBullet(ebullets, kScreenW - 10.0f, groundY - 14.0f, -7.0f, 0.0f, 12.0f, false, false, true);
+											}
+											if (boss.subTimer % 36 == 18) {
+												FireAngle(ebullets, bcx, bcy, aim, 8.0f, 10.0f, false);
+											}
+											if (boss.subTimer >= 210) {
+												boss.state = 0;
+												boss.timer = 120;
+											}
+											break;
+
+										case 3:
+											if (boss.subState == 0) {
+												boss.startX = boss.x;
+												boss.startY = boss.y;
+												boss.targetX = static_cast<float>(100 + rand() % (kScreenW - 200));
+												boss.targetY = static_cast<float>(90 + rand() % 220);
+												boss.subState = 1;
+												boss.subTimer = 0;
+											}
+											else if (boss.subState == 1) {
+												boss.subTimer++;
+												float t = boss.subTimer / 20.0f;
+												boss.x = boss.startX + (boss.targetX - boss.startX) * t;
+												boss.y = boss.startY + (boss.targetY - boss.startY) * t;
+												boss.dir = (pcx > boss.x + boss.w * 0.5f) ? 1 : -1;
+												if (boss.subTimer >= 20) {
+													float curCx = boss.x + boss.w * 0.5f;
+													float curCy = boss.y + boss.h * 0.5f;
+													float ang = atan2f(pcy - curCy, pcx - curCx);
+													float endX, endY;
+													CalcRayEnd(curCx, curCy, ang, groundY, &endX, &endY);
+													SpawnLaser(lasers, curCx, curCy, endX, endY, 22.0f, 35, 16, true);
+													boss.subState = 2;
+													boss.subTimer = 0;
+												}
+											}
+											else if (boss.subState == 2) {
+												boss.subTimer++;
+												if (boss.subTimer >= 52) {
+													boss.y = groundY - boss.h;
+													boss.state = 0;
+													boss.timer = 120;
+												}
+											}
+											break;
+
+										case 4:
+											if (boss.subState == 0) {
+												boss.startX = boss.x;
+												boss.startY = boss.y;
+												boss.targetX = kScreenW * 0.5f - boss.w * 0.5f;
+												boss.targetY = 180.0f;
+												boss.subState = 1;
+												boss.subTimer = 0;
+											}
+											else if (boss.subState == 1) {
+												boss.subTimer++;
+												float t = boss.subTimer / 25.0f;
+												boss.x = boss.startX + (boss.targetX - boss.startX) * t;
+												boss.y = boss.startY + (boss.targetY - boss.startY) * t;
+												if (boss.subTimer >= 25) {
+													boss.subState = 2;
+													boss.subTimer = 0;
+												}
+											}
+											else if (boss.subState == 2) {
+												boss.subTimer++;
+												if (boss.subTimer % 18 == 1 && boss.subTimer <= 220) {
+													float curCx = boss.x + boss.w * 0.5f;
+													float curCy = boss.y + boss.h * 0.5f;
+													float degOffset = static_cast<float>((rand() % 121) - 60);
+													float ang = -kPi * 0.5f + degOffset * (kPi / 180.0f);
+													float endX, endY;
+													CalcRayEnd(curCx, curCy, ang, groundY, &endX, &endY);
+													SpawnLaser(lasers, curCx, curCy, endX, endY, 22.0f, 25, 14, true);
+												}
+												if (boss.subTimer >= 260) {
+													boss.y = groundY - boss.h;
+													boss.state = 0;
+													boss.timer = 120;
+												}
+											}
+											break;
+
+										case 5:
+											if (boss.subState == 0) {
+												boss.startX = boss.x;
+												boss.startY = boss.y;
+												boss.targetX = kScreenW - boss.w - 40.0f;
+												boss.targetY = 120.0f;
+												boss.subState = 1;
+												boss.subTimer = 0;
+											}
+											else if (boss.subState == 1) {
+												boss.subTimer++;
+												float t = boss.subTimer / 25.0f;
+												boss.x = boss.startX + (boss.targetX - boss.startX) * t;
+												boss.y = boss.startY + (boss.targetY - boss.startY) * t;
+												if (boss.subTimer >= 25) {
+													boss.subState = 2;
+													boss.subTimer = 0;
+													boss.dir = -1;
+												}
+											}
+											else if (boss.subState == 2) {
+												boss.x -= 11.0f;
+												boss.subTimer++;
+												if (boss.subTimer % 8 == 0) {
+													bool isBullet2 = ((boss.subTimer / 8) % 2 == 0);
+													float bvx = static_cast<float>((rand() % 5) - 2);
+													FireEBullet(ebullets, bcx, bcy, bvx, -2.0f, 10.0f, false, false, isBullet2, true, isBullet2);
+												}
+												if (boss.x <= 40.0f) {
+													boss.x = 40.0f;
+													boss.subState = 3;
+													boss.subTimer = 0;
+													boss.dir = 1;
+												}
+											}
+											else if (boss.subState == 3) {
+												boss.x += 11.0f;
+												boss.subTimer++;
+												if (boss.subTimer % 8 == 0) {
+													bool isBullet2 = ((boss.subTimer / 8) % 2 == 0);
+													float bvx = static_cast<float>((rand() % 5) - 2);
+													FireEBullet(ebullets, bcx, bcy, bvx, -2.0f, 10.0f, false, false, isBullet2, true, isBullet2);
+												}
+												if (boss.x >= kScreenW - boss.w - 40.0f) {
+													boss.y = groundY - boss.h;
+													boss.state = 0;
+													boss.timer = 120;
+												}
+											}
+											break;
+
+										case 6:
+											if (boss.subState == 0) {
+												boss.startX = boss.x;
+												boss.startY = boss.y;
+												boss.targetX = 980.0f;
+												boss.targetY = 200.0f;
+												boss.subState = 1;
+												boss.subTimer = 0;
+											}
+											else if (boss.subState == 1) {
+												boss.subTimer++;
+												float t = boss.subTimer / 25.0f;
+												boss.x = boss.startX + (boss.targetX - boss.startX) * t;
+												boss.y = boss.startY + (boss.targetY - boss.startY) * t;
+												if (boss.subTimer >= 25) {
+													boss.subState = 2;
+													boss.subTimer = 0;
+													boss.angleOffset = 0.0f;
+													SpawnLaser(lasers, kScreenW - 20.0f, 0.0f, kScreenW - 20.0f, groundY, 36.0f, 25, 260, false, true, -kScreenW / 260.0f, true);
+												}
+											}
+											else if (boss.subState == 2) {
+												boss.dir = -1;
+												boss.subTimer++;
+												if (boss.subTimer % 28 == 1 && boss.subTimer <= 220) {
+													float curCx = boss.x + boss.w * 0.5f;
+													float curCy = boss.y + boss.h * 0.5f;
+													for (int i = 0; i < 16; i++) {
+														float ang = boss.angleOffset + i * (2.0f * kPi / 16.0f);
+														bool isBullet2 = (i % 2 == 1);
+														FireAngle(ebullets, curCx, curCy, ang, 5.2f, 8.0f, isBullet2);
+													}
+													boss.angleOffset += 5.0f * (kPi / 180.0f);
+												}
+												if (boss.subTimer == 130) {
+													SpawnLaser(lasers, kScreenW - 20.0f, 0.0f, kScreenW - 20.0f, groundY, 36.0f, 25, 130, false, true, -kScreenW / 130.0f, true);
+												}
+												if (boss.subTimer >= 260) {
+													boss.y = groundY - boss.h;
+													boss.state = 0;
+													boss.timer = 120;
+												}
+											}
+											break;
+
+										case 7:
+											if (boss.subState == 0) {
+												boss.timeStopTimer = 90;
+												boss.subState = 1;
+												boss.subTimer = 0;
+												shake = 12;
+
+												const float dist = 160.0f;
+												for (int k = 0; k < 4; k++) {
+													float ang = k * (kPi * 0.5f);
+													float bx = pcx + cosf(ang) * dist;
+													float by = pcy + sinf(ang) * dist;
+
+													for (int i = 0; i < kMaxEBullets; i++) {
+														if (!ebullets[i].active) {
+															ebullets[i].active = true;
+															ebullets[i].x = bx;
+															ebullets[i].y = by;
+															ebullets[i].vx = 0.0f;
+															ebullets[i].vy = 0.0f;
+															ebullets[i].r = 11.0f;
+															ebullets[i].wave = false;
+															ebullets[i].reflected = false;
+															ebullets[i].meteor = false;
+															ebullets[i].unparryable = true;
+															ebullets[i].useGravity = false;
+															ebullets[i].spawnLaserOnLand = false;
+															ebullets[i].waitTimeStop = true;
+															ebullets[i].aimX = pcx;
+															ebullets[i].aimY = pcy;
+															ebullets[i].launchSpeed = 11.5f;
+															break;
+														}
+													}
+												}
+											}
+											else if (boss.subState == 1) {
+												boss.timeStopTimer--;
+												for (int i = 0; i < kMaxEBullets; i++) {
+													if (ebullets[i].active && ebullets[i].waitTimeStop) {
+														ebullets[i].aimX = pcx;
+														ebullets[i].aimY = pcy;
+													}
+												}
+												if (boss.timeStopTimer <= 0) {
+													boss.timeStopTimer = 0;
+													for (int i = 0; i < kMaxEBullets; i++) {
+														if (ebullets[i].active && ebullets[i].waitTimeStop) {
+															ebullets[i].waitTimeStop = false;
+															float ang = atan2f(ebullets[i].aimY - ebullets[i].y, ebullets[i].aimX - ebullets[i].x);
+															ebullets[i].vx = cosf(ang) * ebullets[i].launchSpeed;
+															ebullets[i].vy = sinf(ang) * ebullets[i].launchSpeed;
+														}
+													}
+													boss.subState = 2;
+													boss.subTimer = 0;
+												}
+											}
+											else if (boss.subState == 2) {
+												boss.subTimer++;
+												if (boss.subTimer >= 40) {
+													boss.state = 0;
+													boss.timer = 120;
+												}
+											}
+											break;
+
+										case 8:
+											if (boss.subState == 0) {
+												boss.timeStopTimer = 90;
+												boss.subState = 1;
+												boss.subTimer = 0;
+												shake = 12;
+
+												const float dist = 160.0f;
+												for (int k = 0; k < 4; k++) {
+													float ang = (45.0f * (kPi / 180.0f)) + k * (kPi * 0.5f);
+													float bx = pcx + cosf(ang) * dist;
+													float by = pcy + sinf(ang) * dist;
+
+													for (int i = 0; i < kMaxEBullets; i++) {
+														if (!ebullets[i].active) {
+															ebullets[i].active = true;
+															ebullets[i].x = bx;
+															ebullets[i].y = by;
+															ebullets[i].vx = 0.0f;
+															ebullets[i].vy = 0.0f;
+															ebullets[i].r = 11.0f;
+															ebullets[i].wave = false;
+															ebullets[i].reflected = false;
+															ebullets[i].meteor = false;
+															ebullets[i].unparryable = true;
+															ebullets[i].useGravity = false;
+															ebullets[i].spawnLaserOnLand = false;
+															ebullets[i].waitTimeStop = true;
+															ebullets[i].aimX = pcx;
+															ebullets[i].aimY = pcy;
+															ebullets[i].launchSpeed = 11.5f;
+															break;
+														}
+													}
+												}
+											}
+											else if (boss.subState == 1) {
+												boss.timeStopTimer--;
+												for (int i = 0; i < kMaxEBullets; i++) {
+													if (ebullets[i].active && ebullets[i].waitTimeStop) {
+														ebullets[i].aimX = pcx;
+														ebullets[i].aimY = pcy;
+													}
+												}
+												if (boss.timeStopTimer <= 0) {
+													boss.timeStopTimer = 0;
+													for (int i = 0; i < kMaxEBullets; i++) {
+														if (ebullets[i].active && ebullets[i].waitTimeStop) {
+															ebullets[i].waitTimeStop = false;
+															float ang = atan2f(ebullets[i].aimY - ebullets[i].y, ebullets[i].aimX - ebullets[i].x);
+															ebullets[i].vx = cosf(ang) * ebullets[i].launchSpeed;
+															ebullets[i].vy = sinf(ang) * ebullets[i].launchSpeed;
+														}
+													}
+													boss.subState = 2;
+													boss.subTimer = 0;
+												}
+											}
+											else if (boss.subState == 2) {
+												boss.subTimer++;
+												if (boss.subTimer >= 40) {
+													boss.state = 0;
+													boss.timer = 120;
+												}
+											}
+											break;
+
+										case 9:
+											if (boss.subState == 0) {
+												boss.timeStopTimer = 90;
+												boss.subState = 1;
+												boss.subTimer = 0;
+												shake = 12;
+
+												const float dist = 170.0f;
+												for (int k = 0; k < 8; k++) {
+													float ang = k * (2.0f * kPi / 8.0f);
+													float bx = pcx + cosf(ang) * dist;
+													float by = pcy + sinf(ang) * dist;
+
+													for (int i = 0; i < kMaxEBullets; i++) {
+														if (!ebullets[i].active) {
+															ebullets[i].active = true;
+															ebullets[i].x = bx;
+															ebullets[i].y = by;
+															ebullets[i].vx = 0.0f;
+															ebullets[i].vy = 0.0f;
+															ebullets[i].r = 10.0f;
+															ebullets[i].wave = false;
+															ebullets[i].reflected = false;
+															ebullets[i].meteor = false;
+															ebullets[i].unparryable = false;
+															ebullets[i].useGravity = false;
+															ebullets[i].spawnLaserOnLand = false;
+															ebullets[i].waitTimeStop = true;
+															ebullets[i].aimX = pcx;
+															ebullets[i].aimY = pcy;
+															ebullets[i].launchSpeed = 10.0f;
+															break;
+														}
+													}
+												}
+											}
+											else if (boss.subState == 1) {
+												boss.timeStopTimer--;
+												for (int i = 0; i < kMaxEBullets; i++) {
+													if (ebullets[i].active && ebullets[i].waitTimeStop) {
+														ebullets[i].aimX = pcx;
+														ebullets[i].aimY = pcy;
+													}
+												}
+												if (boss.timeStopTimer <= 0) {
+													boss.timeStopTimer = 0;
+													for (int i = 0; i < kMaxEBullets; i++) {
+														if (ebullets[i].active && ebullets[i].waitTimeStop) {
+															ebullets[i].waitTimeStop = false;
+															float ang = atan2f(ebullets[i].aimY - ebullets[i].y, ebullets[i].aimX - ebullets[i].x);
+															ebullets[i].vx = cosf(ang) * ebullets[i].launchSpeed;
+															ebullets[i].vy = sinf(ang) * ebullets[i].launchSpeed;
+														}
+													}
+													boss.subState = 2;
+													boss.subTimer = 0;
+												}
+											}
+											else if (boss.subState == 2) {
+												boss.subTimer++;
+												if (boss.subTimer >= 40) {
+													boss.state = 0;
+													boss.timer = 120;
+												}
+											}
+											break;
+
+										case 10:
+											if (boss.subState == 0) {
+												boss.timeStopTimer = 90;
+												boss.subState = 1;
+												boss.subTimer = 0;
+												shake = 14;
+
+												for (int k = 0; k < 10; k++) {
+													float bx = static_cast<float>(50 + rand() % (kScreenW - 100));
+													float by = static_cast<float>(50 + rand() % 150);
+													for (int i = 0; i < kMaxEBullets; i++) {
+														if (!ebullets[i].active) {
+															ebullets[i].active = true;
+															ebullets[i].x = bx;
+															ebullets[i].y = by;
+															ebullets[i].vx = 0.0f;
+															ebullets[i].vy = 0.0f;
+															ebullets[i].r = 9.0f;
+															ebullets[i].wave = false;
+															ebullets[i].reflected = false;
+															ebullets[i].meteor = false;
+															ebullets[i].unparryable = false;
+															ebullets[i].useGravity = false;
+															ebullets[i].spawnLaserOnLand = false;
+															ebullets[i].waitTimeStop = true;
+															break;
+														}
+													}
+												}
+												for (int k = 0; k < 20; k++) {
+													float bx = static_cast<float>(30 + rand() % (kScreenW - 60));
+													float by = static_cast<float>(30 + rand() % 200);
+													for (int i = 0; i < kMaxEBullets; i++) {
+														if (!ebullets[i].active) {
+															ebullets[i].active = true;
+															ebullets[i].x = bx;
+															ebullets[i].y = by;
+															ebullets[i].vx = 0.0f;
+															ebullets[i].vy = 0.0f;
+															ebullets[i].r = 9.0f;
+															ebullets[i].wave = false;
+															ebullets[i].reflected = false;
+															ebullets[i].meteor = false;
+															ebullets[i].unparryable = true;
+															ebullets[i].useGravity = false;
+															ebullets[i].spawnLaserOnLand = true;
+															ebullets[i].waitTimeStop = true;
+															break;
+														}
+													}
+												}
+											}
+											else if (boss.subState == 1) {
+												boss.timeStopTimer--;
+												if (boss.timeStopTimer <= 0) {
+													boss.timeStopTimer = 0;
+													for (int i = 0; i < kMaxEBullets; i++) {
+														if (ebullets[i].active && ebullets[i].waitTimeStop) {
+															ebullets[i].waitTimeStop = false;
+															ebullets[i].vx = 0.0f;
+															ebullets[i].vy = 8.0f;
+														}
+													}
+													boss.subState = 2;
+													boss.subTimer = 0;
+												}
+											}
+											else if (boss.subState == 2) {
+												boss.subTimer++;
+												if (boss.subTimer >= 60) {
+													boss.state = 0;
+													boss.timer = 120;
+												}
+											}
+											break;
+										}
+									}
+								}
+							}
+						}
+						if (currentStage == 0 && introTimer < 120)
+						{
+							bool anyBatActive = false;
+							for (int i = 0; i < kMaxIntroBats; i++)
+							{
+								if (!introBats[i].active) continue;
+								anyBatActive = true;
+								introBats[i].x += introBats[i].vx;
+								introBats[i].y += introBats[i].vy;
+								if (introBats[i].x < -64.0f || introBats[i].x > kScreenW + 64.0f ||
+									introBats[i].y < -64.0f || introBats[i].y > kScreenH + 64.0f)
+								{
+									introBats[i].active = false;
+								}
+							}
+							if (anyBatActive) {
+								if (!Novice::IsPlayingAudio(batHandle)) {
+									batHandle = Novice::PlayAudio(batSound, true, 2.0f);
+								}
+							}
+							else {
+								if (Novice::IsPlayingAudio(batHandle)) {
+									Novice::StopAudio(batHandle);
+								}
+							}
+							if (boss.repelEffectTimer > 0)
+							{
+								boss.repelEffectTimer--;
+							}
+						}
+						boss.x = Clamp(boss.x, 0.0f, kScreenW - boss.w);
+
+						if (!isTimeStopped) {
+							for (int i = 0; i < kMaxLasers; i++) {
+								Laser& lz = lasers[i];
+								if (!lz.active) continue;
+
+								if (lz.warnTimer > 0) {
+									lz.warnTimer--;
+									if (lz.warnTimer == 0 && lz.spawnSpread && !lz.spawnedSpread) {
+										lz.spawnedSpread = true;
+										for (int k = 0; k < 16; k++) {
+											float ang = k * (2.0f * kPi / 16.0f);
+											bool isBullet2 = (k % 2 == 1);
+											FireAngle(ebullets, lz.x2, lz.y2, ang, 5.5f, 8.5f, isBullet2);
+										}
+									}
+								}
+								else {
+									if (lz.movingVertical) {
+										lz.x1 += lz.vx;
+										lz.x2 += lz.vx;
+										if (lz.x1 < -50.0f || lz.x1 > kScreenW + 50.0f) {
+											lz.active = false;
+											continue;
+										}
+									}
+									lz.activeTimer--;
+									if (lz.activeTimer <= 0) {
+										lz.active = false;
+										continue;
+									}
+
+									bool canHit = true;
+									if (lz.airPhaseThrough && !player.onGround) {
+										canHit = false;
+									}
+
+									if (canHit && player.invincible == 0 && player.dashTimer == 0) {
+										if (HitLineBox(lz.x1, lz.y1, lz.x2, lz.y2, lz.width * 0.5f, player.x, player.y, player.w, player.h)) {
+											HurtPlayer(player, hitSound);
+										}
+									}
+								}
+							}
+						}
+
+						if (!isTimeStopped) {
+							for (int i = 0; i < kMaxEBullets; i++) {
+								EBullet& b = ebullets[i];
+								if (!b.active) continue;
+
+								if (b.waitTimeStop) continue;
+
+								if (b.useGravity) {
+									b.vy += kGravity * 0.45f;
+								}
+
+								b.x += b.vx;
+								b.y += b.vy;
+
+								if (b.spawnLaserOnLand && b.y >= groundY) {
+									SpawnLaser(lasers, b.x, 0.0f, b.x, groundY, 26.0f, 30, 15, false);
+									b.active = false;
+									continue;
+								}
+
+								if (b.x < -60.0f || b.x > kScreenW + 60.0f || b.y < -120.0f || b.y > kScreenH + 60.0f) {
+									b.active = false;
+									continue;
+								}
+
+								if (b.reflected) {
+									if (!boss.hidden && HitBox(b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f, boss.x, boss.y, boss.w, boss.h)) {
+										b.active = false;
+										bool wasBroken = boss.isBroken;
+										DamageBossBreak(boss, 150, shake);
+										if (boss.type == 0)
+										{
+											parryHitHandle = Novice::PlayAudio(parryHitSound, false, 1.0f);
+										}
+										if (!wasBroken && boss.isBroken && boss.type == 0)
+										{
+											jesseBreakHandle = Novice::PlayAudio(jesseBreakSound, false, 1.0f);
+											if (Novice::IsPlayingAudio(jesseChargeHandle))
+											{
+												Novice::StopAudio(jesseChargeHandle);
+											}
+										}
+										boss.flash = 10;
+										shake = 8;
+									}
+									continue;
+								}
+
+								if (!b.unparryable && player.parryTimer > 0 && HitBox(player.x - 24.0f, player.y - 24.0f, player.w + 48.0f, player.h + 48.0f, b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f)) {
+									if (b.wave) {
+										b.active = false;
+									}
+									else {
+										b.reflected = true;
+										b.useGravity = false;
+										float ang = atan2f(bcy - b.y, bcx - b.x);
+										b.vx = cosf(ang) * 14.0f;
+										b.vy = sinf(ang) * 14.0f;
+										b.r = 14.0f;
+									}
+
+									player.parryCooldown = 0;
+									player.invincible = 20;
+									player.parryFlash = 10;
+									parryHandle = Novice::PlayAudio(parrySound, false, 0.8f);
+									shake = 6;
+								}
+								else if (player.invincible == 0 && player.dashTimer == 0 &&
+									HitBox(player.x, player.y, player.w, player.h, b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f)) {
+									HurtPlayer(player, hitSound);
+									if (!b.wave) b.active = false;
+								}
+							}
+						}
+
+						if (boss.type == 2) {
+							bool bossRushActive = (boss.state == 1 && (boss.currentPattern == 0 || boss.currentPattern == 1) && boss.subState == 2);
+							if (bossRushActive && !boss.isBroken && !boss.hidden && HitBox(player.x, player.y, player.w, player.h, boss.x, boss.y, boss.w, boss.h)) {
+								if (player.invincible == 0 && player.dashTimer == 0) {
+									HurtPlayer(player, hitSound);
+								}
+							}
+						}
+						else if (!boss.isBroken && !boss.hidden && !boss.isDying && HitBox(player.x, player.y, player.w, player.h, boss.x, boss.y, boss.w, boss.h)) {
+							if (player.parryTimer > 0) {
+								boss.state = 4;
+								boss.timer = 70;
+								boss.flash = 8;
+								player.invincible = 30;
+								player.parryCooldown = 0;
+								player.parryFlash = 10;
+								parryHandle = Novice::PlayAudio(parrySound, false, 0.8f);
+								player.vy = -9.0f;
+								player.onGround = false;
+								shake = 10;
+							}
+							else if (player.invincible == 0 && player.dashTimer == 0) {
+								HurtPlayer(player, hitSound);
+							}
+						}
+					}
+
+					if (boss.hp <= 0) {
+						boss.hp = 0;
+						for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
+						for (int i = 0; i < kMaxLasers; i++) lasers[i].active = false;
+
+						if (boss.type == 0) {
+							if (!boss.isDying) {
+								boss.isDying = true;
+								boss.dieTimer = 0;
+								boss.isBroken = false;
+								boss.repelEffectTimer = 0;
+								boss.dir = ((player.x + player.w * 0.5f) > (boss.x + boss.w * 0.5f)) ? 1 : -1;
+								CancelAttack(player);
+								shake = 25;
+								hitStopTimer = 15;
+								jesseShootDownHandle = Novice::PlayAudio(jesseShootDownSound, false, 1.0f);
+								if (Novice::IsPlayingAudio(jesseChargeHandle)) {
+									Novice::StopAudio(jesseChargeHandle);
+								}
+							}
+						}
+						else {
 							if (bestFrames[currentStage] == 0 || playFrames < bestFrames[currentStage]) {
 								bestFrames[currentStage] = playFrames;
 							}
@@ -1292,1007 +2423,257 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							scene = kVictory;
 						}
 					}
-					else if (boss.isBroken) {
-						boss.breakTimer--;
-						boss.hidden = false;
-						boss.timeStopTimer = 0;
-						boss.timeStopPrepTimer = 0;
-						if (boss.y + boss.h < groundY) {
-							boss.vy += kGravity;
-							boss.y += boss.vy;
-							if (boss.y + boss.h >= groundY) {
-								boss.y = groundY - boss.h;
-								boss.vy = 0.0f;
-							}
-						}
-						if (boss.breakTimer <= 0) {
-							boss.isBroken = false;
-							boss.breakGauge = boss.maxBreakGauge;
-							boss.state = 0;
-							boss.timer = (boss.type == 2) ? 120 : 60;
-						}
-					}
-					else {
-						if (boss.type == 0) {
-							if (boss.muzzleFlashTimer > 0) boss.muzzleFlashTimer--;
-							switch (boss.state) {
-							case 0:
-								boss.dir = (pcx > bcx) ? 1 : -1;
-								boss.x += boss.dir * 1.5f;
-								boss.timer--;
-								if (boss.timer <= 0) {
-									int pick = rand() % 3;
-									if (pick == 0) {
-										boss.state = 1;
-										boss.timer = 70;
-										boss.aimAngle = aim;
-										jesseToTakeastnceHandle = Novice::PlayAudio(jesseToTakeastnceSound, false, 0.8f);
-									}
-									else if (pick == 1) {
-										boss.state = 2;
-										boss.timer = 70;
-										boss.aimAngle = aim;
-										jesseToTakeastnceHandle = Novice::PlayAudio(jesseToTakeastnceSound, false, 0.8f);
-									}
-									else {
-										boss.state = 3;
-										boss.timer = 100;
-										boss.isRareMeteor = (rand() % 7 == 0);
-										jesseChargeHandle = Novice::PlayAudio(jesseChargeSound, false, 0.7f);
-									}
-								}
-								break;
-							case 1:
-								boss.dir = (pcx > bcx) ? 1 : -1;
-								if (boss.timer > 45) {
-									boss.aimAngle = aim;
-								}
-								else if (boss.timer > 0 && boss.timer % 15 == 0) {
-									boss.aimAngle = aim;
-									FireAngle(ebullets, bcx, bcy - 20.0f, boss.aimAngle, 9.0f, 8.0f);
-									jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
-									boss.x -= boss.dir * 8.0f;
-									boss.muzzleFlashTimer = 6;
-								}
-								boss.timer--;
-								if (boss.timer <= 0) { boss.state = 0; boss.timer = 70; }
-								break;
-							case 2:
-								boss.dir = (pcx > bcx) ? 1 : -1;
-								if (boss.timer > 35) {
-									boss.aimAngle = aim;
-								}
-								else if (boss.timer == 35)
-								{
-									jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
-									for (int i = -1; i <= 1; i++) {
-										FireAngle(ebullets, bcx, bcy - 10.0f, boss.aimAngle + i * 0.2f, 7.0f, 10.0f);
-									}
-									boss.x -= boss.dir * 14.0f;
-									boss.muzzleFlashTimer = 8;
-								}
-								boss.timer--;
-								if (boss.timer <= 0) { boss.state = 0; boss.timer = 90; }
-								break;
-							case 3:
-								boss.dir = (pcx > bcx) ? 1 : -1;
-								if (boss.timer == 40)
-								{
-									if (Novice::IsPlayingAudio(jesseChargeHandle))
-									{
-										Novice::StopAudio(jesseChargeHandle);
-									}
-									jesseMeteorHandle = Novice::PlayAudio(jesseMeteorSound, false, 1.5f);
-								}
-								if (boss.timer <= 40) {
-									boss.x += boss.dir * 1.5f;
-								}
-								boss.timer--;
-								if (boss.timer <= 40 && boss.timer > 0 && boss.timer % 3 == 0) {
-									float startX = static_cast<float>(rand() % kScreenW);
-									float targetX = static_cast<float>(rand() % kScreenW);
-									float meteorVx = (targetX - startX) / 55.0f;
-									FireEBullet(ebullets, startX, -40.0f, meteorVx, 10.0f, 15.0f, false, true, false, false, false, boss.isRareMeteor);
-								}
-								if (boss.timer <= 0) { boss.state = 0; boss.timer = 70; }
-								break;
-							case 4:
-								boss.timer--;
-								if (boss.timer <= 0) { boss.state = 0; boss.timer = 60; }
-								break;
-							}
-						}
-						else if (boss.type == 1) {
-							switch (boss.state) {
-							case 0:
-								if (boss.timer <= 0) {
-									int pick = rand() % 4;
-									if (pick == 0) {
-										boss.state = 2;
-										boss.timer = 25;
-									}
-									else if (pick == 1 || pick == 2) {
-										boss.state = 3;
-										boss.timer = 25;
-									}
-									else {
-										boss.state = 6;
-										boss.timer = 60;
-									}
-									break;
-								}
-							case 1:
-								boss.dir = (pcx > bcx) ? 1 : -1;
-								boss.x += boss.dir * 2.5f;
-								boss.timer--;
-								if (boss.timer <= 0) {
-									//boss.state = (rand() % 6 == 0) ? 5 : 6;
-									boss.state = rand() % 4 + 2;
-									if (boss.state == 1) { boss.timer = 30; boss.dir = (pcx > bcx) ? 1 : -1; }
-									else { boss.timer = 25; }
-								}
-								break;
-							case 2:
-								boss.x += boss.dir * 16.0f;
-								boss.timer--;
-								if (boss.x <= 0.0f || boss.x + boss.w >= kScreenW || boss.timer <= 0) {
-									shake = 12; boss.state = 0; boss.timer = 80;
-								}
-								break;
-							case 3:
-								boss.timer--;
-								if (boss.timer <= 0) {
-									boss.vy = -22.0f;
-									boss.vx = Clamp((pcx - bcx) / 30.0f, -8.0f, 8.0f);
-									boss.state = 4;
-								}
-								break;
-							case 4:
-								boss.vy += kGravity;
-								boss.x += boss.vx;
-								boss.y += boss.vy;
-								boss.x = Clamp(boss.x, 0.0f, kScreenW - boss.w);
-								if (boss.y + boss.h >= groundY) {
-									boss.y = groundY - boss.h;
-									boss.vy = 0.0f;
-									shake = 18;
-									FireEBullet(ebullets, boss.x, groundY - 14.0f, -8.0f, 0.0f, 16.0f, true);
-									FireEBullet(ebullets, boss.x + boss.w, groundY - 14.0f, 8.0f, 0.0f, 16.0f, true);
-									boss.state = 0; boss.timer = 90;
-								}
-								break;
-							case 5:
-								/*boss.timer--;
-								if (boss.timer <= 0) { boss.state = 0; boss.timer = 60; }
-								break;*/
-								boss.timer--;
-
-								if (boss.timer <= 0) {
-									boss.state = 6;
-									boss.timer = 60; // 反転攻撃の時間に合わせて調整
-								}
-								break;
-
-
-							case 6:
-								PrintfCenter(640, 200, "REVERSE ATTACK!!");
-								if (!isReverseAttackUsed) {
-									isScreenReversex = !isScreenReversex;
-									isScreenReversey = !isScreenReversey;
-									isReverseAttackUsed = true;
-								}
-								boss.timer--;
-								if (boss.timer <= 0) {
-									boss.state = 0;
-									boss.timer = 90;
-									isReverseAttackUsed = false;
-								}
-								break;
-							}
-						}
-						else {
-							if (boss.phase == 1 && boss.hp < static_cast<int>(boss.maxHp * 0.6f)) {
-								boss.phase = 2;
-								boss.hidden = false;
-								boss.vx = 0.0f;
-								boss.vy = 0.0f;
-								boss.y = groundY - boss.h;
-								boss.state = 0;
-								boss.timer = 90;
-								boss.currentPattern = -1;
-								boss.timeStopTimer = 0;
-								boss.timeStopPrepTimer = 0;
-								boss.flash = 20;
-								shake = 18;
-								for (int i = 0; i < kMaxLasers; i++) lasers[i].active = false;
-								RefillStage3Patterns(boss);
-							}
-
-							if (boss.state == 0) {
-								boss.hidden = false;
-								boss.vx = 0.0f;
-								boss.vy = 0.0f;
-								boss.y = groundY - boss.h;
-								boss.dir = (pcx > bcx) ? 1 : -1;
-								boss.timer--;
-								if (boss.timer <= 0) {
-									boss.currentPattern = PopStage3Pattern(boss);
-									boss.state = 1;
-									boss.subState = 0;
-									boss.subTimer = 0;
-									boss.repeatCount = 0;
-									boss.timeStopPrepTimer = 0;
-								}
-							}
-							else if (boss.state == 1) {
-								if (boss.currentPattern >= 7 && boss.currentPattern <= 10 && boss.timeStopPrepTimer < 60) {
-									boss.timeStopPrepTimer++;
-									if (boss.timeStopPrepTimer == 60) {
-										boss.subTimer = 0;
-									}
-								}
-								else {
-									switch (boss.currentPattern) {
-									case 0:
-										if (boss.subState == 0) {
-											boss.hidden = true;
-											boss.subTimer++;
-											if (boss.subTimer >= 35) {
-												float behindOffset = 150.0f;
-												float spawnCx = pcx - player.dir * behindOffset;
-												if (spawnCx < 40.0f || spawnCx > kScreenW - 40.0f) {
-													spawnCx = pcx + player.dir * behindOffset;
-												}
-												boss.x = Clamp(spawnCx - boss.w * 0.5f, 0.0f, kScreenW - boss.w);
-												boss.y = groundY - boss.h;
-												boss.dir = (pcx > boss.x + boss.w * 0.5f) ? 1 : -1;
-												boss.hidden = false;
-												boss.flash = 8;
-												boss.subState = 1;
-												boss.subTimer = 0;
-											}
-										}
-										else if (boss.subState == 1) {
-											boss.subTimer++;
-											if (boss.subTimer >= 12) {
-												boss.subState = 2;
-												boss.subTimer = 0;
-											}
-										}
-										else if (boss.subState == 2) {
-											boss.x += boss.dir * 22.0f;
-											boss.subTimer++;
-											if (boss.x <= 0.0f || boss.x + boss.w >= kScreenW || boss.subTimer >= 35) {
-												shake = 10;
-												boss.state = 0;
-												boss.timer = 120;
-											}
-										}
-										break;
-
-									case 1:
-										if (boss.subState == 0) {
-											boss.hidden = true;
-											boss.subTimer++;
-											if (boss.subTimer >= 35) {
-												boss.x = Clamp(pcx - boss.w * 0.5f, 0.0f, kScreenW - boss.w);
-												boss.y = 70.0f;
-												boss.dir = (pcx > boss.x + boss.w * 0.5f) ? 1 : -1;
-												boss.hidden = false;
-												boss.flash = 8;
-												boss.subState = 1;
-												boss.subTimer = 0;
-											}
-										}
-										else if (boss.subState == 1) {
-											boss.subTimer++;
-											if (boss.subTimer >= 12) {
-												boss.subState = 2;
-												boss.vy = 26.0f;
-											}
-										}
-										else if (boss.subState == 2) {
-											boss.y += boss.vy;
-											if (boss.y + boss.h >= groundY) {
-												boss.y = groundY - boss.h;
-												boss.vy = 0.0f;
-												shake = 14;
-												boss.state = 0;
-												boss.timer = 120;
-											}
-										}
-										break;
-
-									case 2:
-										boss.dir = (pcx > bcx) ? 1 : -1;
-										boss.subTimer++;
-										if (boss.subTimer % 45 == 1) {
-											FireEBullet(ebullets, 10.0f, groundY - 14.0f, 7.0f, 0.0f, 12.0f, false, false, true);
-											FireEBullet(ebullets, kScreenW - 10.0f, groundY - 14.0f, -7.0f, 0.0f, 12.0f, false, false, true);
-										}
-										if (boss.subTimer % 36 == 18) {
-											FireAngle(ebullets, bcx, bcy, aim, 8.0f, 10.0f, false);
-										}
-										if (boss.subTimer >= 210) {
-											boss.state = 0;
-											boss.timer = 120;
-										}
-										break;
-
-									case 3:
-										if (boss.subState == 0) {
-											boss.startX = boss.x;
-											boss.startY = boss.y;
-											boss.targetX = static_cast<float>(100 + rand() % (kScreenW - 200));
-											boss.targetY = static_cast<float>(90 + rand() % 220);
-											boss.subState = 1;
-											boss.subTimer = 0;
-										}
-										else if (boss.subState == 1) {
-											boss.subTimer++;
-											float t = boss.subTimer / 20.0f;
-											boss.x = boss.startX + (boss.targetX - boss.startX) * t;
-											boss.y = boss.startY + (boss.targetY - boss.startY) * t;
-											boss.dir = (pcx > boss.x + boss.w * 0.5f) ? 1 : -1;
-											if (boss.subTimer >= 20) {
-												float curCx = boss.x + boss.w * 0.5f;
-												float curCy = boss.y + boss.h * 0.5f;
-												float ang = atan2f(pcy - curCy, pcx - curCx);
-												float endX, endY;
-												CalcRayEnd(curCx, curCy, ang, groundY, &endX, &endY);
-												SpawnLaser(lasers, curCx, curCy, endX, endY, 22.0f, 35, 16, true);
-												boss.subState = 2;
-												boss.subTimer = 0;
-											}
-										}
-										else if (boss.subState == 2) {
-											boss.subTimer++;
-											if (boss.subTimer >= 52) {
-												boss.y = groundY - boss.h;
-												boss.state = 0;
-												boss.timer = 120;
-											}
-										}
-										break;
-
-									case 4:
-										if (boss.subState == 0) {
-											boss.startX = boss.x;
-											boss.startY = boss.y;
-											boss.targetX = kScreenW * 0.5f - boss.w * 0.5f;
-											boss.targetY = 180.0f;
-											boss.subState = 1;
-											boss.subTimer = 0;
-										}
-										else if (boss.subState == 1) {
-											boss.subTimer++;
-											float t = boss.subTimer / 25.0f;
-											boss.x = boss.startX + (boss.targetX - boss.startX) * t;
-											boss.y = boss.startY + (boss.targetY - boss.startY) * t;
-											if (boss.subTimer >= 25) {
-												boss.subState = 2;
-												boss.subTimer = 0;
-											}
-										}
-										else if (boss.subState == 2) {
-											boss.subTimer++;
-											if (boss.subTimer % 18 == 1 && boss.subTimer <= 220) {
-												float curCx = boss.x + boss.w * 0.5f;
-												float curCy = boss.y + boss.h * 0.5f;
-												float degOffset = static_cast<float>((rand() % 121) - 60);
-												float ang = -kPi * 0.5f + degOffset * (kPi / 180.0f);
-												float endX, endY;
-												CalcRayEnd(curCx, curCy, ang, groundY, &endX, &endY);
-												SpawnLaser(lasers, curCx, curCy, endX, endY, 22.0f, 25, 14, true);
-											}
-											if (boss.subTimer >= 260) {
-												boss.y = groundY - boss.h;
-												boss.state = 0;
-												boss.timer = 120;
-											}
-										}
-										break;
-
-									case 5:
-										if (boss.subState == 0) {
-											boss.startX = boss.x;
-											boss.startY = boss.y;
-											boss.targetX = kScreenW - boss.w - 40.0f;
-											boss.targetY = 120.0f;
-											boss.subState = 1;
-											boss.subTimer = 0;
-										}
-										else if (boss.subState == 1) {
-											boss.subTimer++;
-											float t = boss.subTimer / 25.0f;
-											boss.x = boss.startX + (boss.targetX - boss.startX) * t;
-											boss.y = boss.startY + (boss.targetY - boss.startY) * t;
-											if (boss.subTimer >= 25) {
-												boss.subState = 2;
-												boss.subTimer = 0;
-												boss.dir = -1;
-											}
-										}
-										else if (boss.subState == 2) {
-											boss.x -= 11.0f;
-											boss.subTimer++;
-											if (boss.subTimer % 8 == 0) {
-												bool isBullet2 = ((boss.subTimer / 8) % 2 == 0);
-												float bvx = static_cast<float>((rand() % 5) - 2);
-												FireEBullet(ebullets, bcx, bcy, bvx, -2.0f, 10.0f, false, false, isBullet2, true, isBullet2);
-											}
-											if (boss.x <= 40.0f) {
-												boss.x = 40.0f;
-												boss.subState = 3;
-												boss.subTimer = 0;
-												boss.dir = 1;
-											}
-										}
-										else if (boss.subState == 3) {
-											boss.x += 11.0f;
-											boss.subTimer++;
-											if (boss.subTimer % 8 == 0) {
-												bool isBullet2 = ((boss.subTimer / 8) % 2 == 0);
-												float bvx = static_cast<float>((rand() % 5) - 2);
-												FireEBullet(ebullets, bcx, bcy, bvx, -2.0f, 10.0f, false, false, isBullet2, true, isBullet2);
-											}
-											if (boss.x >= kScreenW - boss.w - 40.0f) {
-												boss.y = groundY - boss.h;
-												boss.state = 0;
-												boss.timer = 120;
-											}
-										}
-										break;
-
-									case 6:
-										if (boss.subState == 0) {
-											boss.startX = boss.x;
-											boss.startY = boss.y;
-											boss.targetX = 980.0f;
-											boss.targetY = 200.0f;
-											boss.subState = 1;
-											boss.subTimer = 0;
-										}
-										else if (boss.subState == 1) {
-											boss.subTimer++;
-											float t = boss.subTimer / 25.0f;
-											boss.x = boss.startX + (boss.targetX - boss.startX) * t;
-											boss.y = boss.startY + (boss.targetY - boss.startY) * t;
-											if (boss.subTimer >= 25) {
-												boss.subState = 2;
-												boss.subTimer = 0;
-												boss.angleOffset = 0.0f;
-												SpawnLaser(lasers, kScreenW - 20.0f, 0.0f, kScreenW - 20.0f, groundY, 36.0f, 25, 260, false, true, -kScreenW / 260.0f, true);
-											}
-										}
-										else if (boss.subState == 2) {
-											boss.dir = -1;
-											boss.subTimer++;
-											if (boss.subTimer % 28 == 1 && boss.subTimer <= 220) {
-												float curCx = boss.x + boss.w * 0.5f;
-												float curCy = boss.y + boss.h * 0.5f;
-												for (int i = 0; i < 16; i++) {
-													float ang = boss.angleOffset + i * (2.0f * kPi / 16.0f);
-													bool isBullet2 = (i % 2 == 1);
-													FireAngle(ebullets, curCx, curCy, ang, 5.2f, 8.0f, isBullet2);
-												}
-												boss.angleOffset += 5.0f * (kPi / 180.0f);
-											}
-											if (boss.subTimer == 130) {
-												SpawnLaser(lasers, kScreenW - 20.0f, 0.0f, kScreenW - 20.0f, groundY, 36.0f, 25, 130, false, true, -kScreenW / 130.0f, true);
-											}
-											if (boss.subTimer >= 260) {
-												boss.y = groundY - boss.h;
-												boss.state = 0;
-												boss.timer = 120;
-											}
-										}
-										break;
-
-									case 7:
-										if (boss.subState == 0) {
-											boss.timeStopTimer = 90;
-											boss.subState = 1;
-											boss.subTimer = 0;
-											shake = 12;
-
-											const float dist = 160.0f;
-											for (int k = 0; k < 4; k++) {
-												float ang = k * (kPi * 0.5f);
-												float bx = pcx + cosf(ang) * dist;
-												float by = pcy + sinf(ang) * dist;
-
-												for (int i = 0; i < kMaxEBullets; i++) {
-													if (!ebullets[i].active) {
-														ebullets[i].active = true;
-														ebullets[i].x = bx;
-														ebullets[i].y = by;
-														ebullets[i].vx = 0.0f;
-														ebullets[i].vy = 0.0f;
-														ebullets[i].r = 11.0f;
-														ebullets[i].wave = false;
-														ebullets[i].reflected = false;
-														ebullets[i].meteor = false;
-														ebullets[i].unparryable = true;
-														ebullets[i].useGravity = false;
-														ebullets[i].spawnLaserOnLand = false;
-														ebullets[i].waitTimeStop = true;
-														ebullets[i].aimX = pcx;
-														ebullets[i].aimY = pcy;
-														ebullets[i].launchSpeed = 11.5f;
-														break;
-													}
-												}
-											}
-										}
-										else if (boss.subState == 1) {
-											boss.timeStopTimer--;
-											for (int i = 0; i < kMaxEBullets; i++) {
-												if (ebullets[i].active && ebullets[i].waitTimeStop) {
-													ebullets[i].aimX = pcx;
-													ebullets[i].aimY = pcy;
-												}
-											}
-											if (boss.timeStopTimer <= 0) {
-												boss.timeStopTimer = 0;
-												for (int i = 0; i < kMaxEBullets; i++) {
-													if (ebullets[i].active && ebullets[i].waitTimeStop) {
-														ebullets[i].waitTimeStop = false;
-														float ang = atan2f(ebullets[i].aimY - ebullets[i].y, ebullets[i].aimX - ebullets[i].x);
-														ebullets[i].vx = cosf(ang) * ebullets[i].launchSpeed;
-														ebullets[i].vy = sinf(ang) * ebullets[i].launchSpeed;
-													}
-												}
-												boss.subState = 2;
-												boss.subTimer = 0;
-											}
-										}
-										else if (boss.subState == 2) {
-											boss.subTimer++;
-											if (boss.subTimer >= 40) {
-												boss.state = 0;
-												boss.timer = 120;
-											}
-										}
-										break;
-
-									case 8:
-										if (boss.subState == 0) {
-											boss.timeStopTimer = 90;
-											boss.subState = 1;
-											boss.subTimer = 0;
-											shake = 12;
-
-											const float dist = 160.0f;
-											for (int k = 0; k < 4; k++) {
-												float ang = (45.0f * (kPi / 180.0f)) + k * (kPi * 0.5f);
-												float bx = pcx + cosf(ang) * dist;
-												float by = pcy + sinf(ang) * dist;
-
-												for (int i = 0; i < kMaxEBullets; i++) {
-													if (!ebullets[i].active) {
-														ebullets[i].active = true;
-														ebullets[i].x = bx;
-														ebullets[i].y = by;
-														ebullets[i].vx = 0.0f;
-														ebullets[i].vy = 0.0f;
-														ebullets[i].r = 11.0f;
-														ebullets[i].wave = false;
-														ebullets[i].reflected = false;
-														ebullets[i].meteor = false;
-														ebullets[i].unparryable = true;
-														ebullets[i].useGravity = false;
-														ebullets[i].spawnLaserOnLand = false;
-														ebullets[i].waitTimeStop = true;
-														ebullets[i].aimX = pcx;
-														ebullets[i].aimY = pcy;
-														ebullets[i].launchSpeed = 11.5f;
-														break;
-													}
-												}
-											}
-										}
-										else if (boss.subState == 1) {
-											boss.timeStopTimer--;
-											for (int i = 0; i < kMaxEBullets; i++) {
-												if (ebullets[i].active && ebullets[i].waitTimeStop) {
-													ebullets[i].aimX = pcx;
-													ebullets[i].aimY = pcy;
-												}
-											}
-											if (boss.timeStopTimer <= 0) {
-												boss.timeStopTimer = 0;
-												for (int i = 0; i < kMaxEBullets; i++) {
-													if (ebullets[i].active && ebullets[i].waitTimeStop) {
-														ebullets[i].waitTimeStop = false;
-														float ang = atan2f(ebullets[i].aimY - ebullets[i].y, ebullets[i].aimX - ebullets[i].x);
-														ebullets[i].vx = cosf(ang) * ebullets[i].launchSpeed;
-														ebullets[i].vy = sinf(ang) * ebullets[i].launchSpeed;
-													}
-												}
-												boss.subState = 2;
-												boss.subTimer = 0;
-											}
-										}
-										else if (boss.subState == 2) {
-											boss.subTimer++;
-											if (boss.subTimer >= 40) {
-												boss.state = 0;
-												boss.timer = 120;
-											}
-										}
-										break;
-
-									case 9:
-										if (boss.subState == 0) {
-											boss.timeStopTimer = 90;
-											boss.subState = 1;
-											boss.subTimer = 0;
-											shake = 12;
-
-											const float dist = 170.0f;
-											for (int k = 0; k < 8; k++) {
-												float ang = k * (2.0f * kPi / 8.0f);
-												float bx = pcx + cosf(ang) * dist;
-												float by = pcy + sinf(ang) * dist;
-
-												for (int i = 0; i < kMaxEBullets; i++) {
-													if (!ebullets[i].active) {
-														ebullets[i].active = true;
-														ebullets[i].x = bx;
-														ebullets[i].y = by;
-														ebullets[i].vx = 0.0f;
-														ebullets[i].vy = 0.0f;
-														ebullets[i].r = 10.0f;
-														ebullets[i].wave = false;
-														ebullets[i].reflected = false;
-														ebullets[i].meteor = false;
-														ebullets[i].unparryable = false;
-														ebullets[i].useGravity = false;
-														ebullets[i].spawnLaserOnLand = false;
-														ebullets[i].waitTimeStop = true;
-														ebullets[i].aimX = pcx;
-														ebullets[i].aimY = pcy;
-														ebullets[i].launchSpeed = 10.0f;
-														break;
-													}
-												}
-											}
-										}
-										else if (boss.subState == 1) {
-											boss.timeStopTimer--;
-											for (int i = 0; i < kMaxEBullets; i++) {
-												if (ebullets[i].active && ebullets[i].waitTimeStop) {
-													ebullets[i].aimX = pcx;
-													ebullets[i].aimY = pcy;
-												}
-											}
-											if (boss.timeStopTimer <= 0) {
-												boss.timeStopTimer = 0;
-												for (int i = 0; i < kMaxEBullets; i++) {
-													if (ebullets[i].active && ebullets[i].waitTimeStop) {
-														ebullets[i].waitTimeStop = false;
-														float ang = atan2f(ebullets[i].aimY - ebullets[i].y, ebullets[i].aimX - ebullets[i].x);
-														ebullets[i].vx = cosf(ang) * ebullets[i].launchSpeed;
-														ebullets[i].vy = sinf(ang) * ebullets[i].launchSpeed;
-													}
-												}
-												boss.subState = 2;
-												boss.subTimer = 0;
-											}
-										}
-										else if (boss.subState == 2) {
-											boss.subTimer++;
-											if (boss.subTimer >= 40) {
-												boss.state = 0;
-												boss.timer = 120;
-											}
-										}
-										break;
-
-									case 10:
-										if (boss.subState == 0) {
-											boss.timeStopTimer = 90;
-											boss.subState = 1;
-											boss.subTimer = 0;
-											shake = 14;
-
-											for (int k = 0; k < 10; k++) {
-												float bx = static_cast<float>(50 + rand() % (kScreenW - 100));
-												float by = static_cast<float>(50 + rand() % 150);
-												for (int i = 0; i < kMaxEBullets; i++) {
-													if (!ebullets[i].active) {
-														ebullets[i].active = true;
-														ebullets[i].x = bx;
-														ebullets[i].y = by;
-														ebullets[i].vx = 0.0f;
-														ebullets[i].vy = 0.0f;
-														ebullets[i].r = 9.0f;
-														ebullets[i].wave = false;
-														ebullets[i].reflected = false;
-														ebullets[i].meteor = false;
-														ebullets[i].unparryable = false;
-														ebullets[i].useGravity = false;
-														ebullets[i].spawnLaserOnLand = false;
-														ebullets[i].waitTimeStop = true;
-														break;
-													}
-												}
-											}
-											for (int k = 0; k < 20; k++) {
-												float bx = static_cast<float>(30 + rand() % (kScreenW - 60));
-												float by = static_cast<float>(30 + rand() % 200);
-												for (int i = 0; i < kMaxEBullets; i++) {
-													if (!ebullets[i].active) {
-														ebullets[i].active = true;
-														ebullets[i].x = bx;
-														ebullets[i].y = by;
-														ebullets[i].vx = 0.0f;
-														ebullets[i].vy = 0.0f;
-														ebullets[i].r = 9.0f;
-														ebullets[i].wave = false;
-														ebullets[i].reflected = false;
-														ebullets[i].meteor = false;
-														ebullets[i].unparryable = true;
-														ebullets[i].useGravity = false;
-														ebullets[i].spawnLaserOnLand = true;
-														ebullets[i].waitTimeStop = true;
-														break;
-													}
-												}
-											}
-										}
-										else if (boss.subState == 1) {
-											boss.timeStopTimer--;
-											if (boss.timeStopTimer <= 0) {
-												boss.timeStopTimer = 0;
-												for (int i = 0; i < kMaxEBullets; i++) {
-													if (ebullets[i].active && ebullets[i].waitTimeStop) {
-														ebullets[i].waitTimeStop = false;
-														ebullets[i].vx = 0.0f;
-														ebullets[i].vy = 8.0f;
-													}
-												}
-												boss.subState = 2;
-												boss.subTimer = 0;
-											}
-										}
-										else if (boss.subState == 2) {
-											boss.subTimer++;
-											if (boss.subTimer >= 60) {
-												boss.state = 0;
-												boss.timer = 120;
-											}
-										}
-										break;
-									}
-								}
-							}
-						}
-					}
-					if (currentStage == 0 && introTimer < 120)
+					else if (player.hp <= 0)
 					{
-						bool anyBatActive = false;
-						for (int i = 0; i < kMaxIntroBats; i++)
-						{
-							if (!introBats[i].active) continue;
-							anyBatActive = true;
-							introBats[i].x += introBats[i].vx;
-							introBats[i].y += introBats[i].vy;
-							if (introBats[i].x < -64.0f || introBats[i].x > kScreenW + 64.0f ||
-								introBats[i].y < -64.0f || introBats[i].y > kScreenH + 64.0f)
-							{
-								introBats[i].active = false;
-							}
-						}
-						if (anyBatActive) {
-							if (!Novice::IsPlayingAudio(batHandle)) {
-								batHandle = Novice::PlayAudio(batSound, true, 2.0f);
-							}
-						}
-						else {
-							if (Novice::IsPlayingAudio(batHandle)) {
-								Novice::StopAudio(batHandle);
-							}
-						}
-						if (boss.repelEffectTimer > 0)
-						{
-							boss.repelEffectTimer--;
-						}
-					}
-					boss.x = Clamp(boss.x, 0.0f, kScreenW - boss.w);
-
-					if (!isTimeStopped) {
-						for (int i = 0; i < kMaxLasers; i++) {
-							Laser& lz = lasers[i];
-							if (!lz.active) continue;
-
-							if (lz.warnTimer > 0) {
-								lz.warnTimer--;
-								if (lz.warnTimer == 0 && lz.spawnSpread && !lz.spawnedSpread) {
-									lz.spawnedSpread = true;
-									for (int k = 0; k < 16; k++) {
-										float ang = k * (2.0f * kPi / 16.0f);
-										bool isBullet2 = (k % 2 == 1);
-										FireAngle(ebullets, lz.x2, lz.y2, ang, 5.5f, 8.5f, isBullet2);
-									}
-								}
-							}
-							else {
-								if (lz.movingVertical) {
-									lz.x1 += lz.vx;
-									lz.x2 += lz.vx;
-									if (lz.x1 < -50.0f || lz.x1 > kScreenW + 50.0f) {
-										lz.active = false;
-										continue;
-									}
-								}
-								lz.activeTimer--;
-								if (lz.activeTimer <= 0) {
-									lz.active = false;
-									continue;
-								}
-
-								bool canHit = true;
-								if (lz.airPhaseThrough && !player.onGround) {
-									canHit = false;
-								}
-
-								if (canHit && player.invincible == 0 && player.dashTimer == 0) {
-									if (HitLineBox(lz.x1, lz.y1, lz.x2, lz.y2, lz.width * 0.5f, player.x, player.y, player.w, player.h)) {
-										HurtPlayer(player, hitSound);
-									}
-								}
-							}
-						}
-					}
-
-					if (!isTimeStopped) {
-						for (int i = 0; i < kMaxEBullets; i++) {
-							EBullet& b = ebullets[i];
-							if (!b.active) continue;
-
-							if (b.waitTimeStop) continue;
-
-							if (b.useGravity) {
-								b.vy += kGravity * 0.45f;
-							}
-
-							b.x += b.vx;
-							b.y += b.vy;
-
-							if (b.spawnLaserOnLand && b.y >= groundY) {
-								SpawnLaser(lasers, b.x, 0.0f, b.x, groundY, 26.0f, 30, 15, false);
-								b.active = false;
-								continue;
-							}
-
-							if (b.x < -60.0f || b.x > kScreenW + 60.0f || b.y < -120.0f || b.y > kScreenH + 60.0f) {
-								b.active = false;
-								continue;
-							}
-
-							if (b.reflected) {
-								if (!boss.hidden && HitBox(b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f, boss.x, boss.y, boss.w, boss.h)) {
-									b.active = false;
-									bool wasBroken = boss.isBroken;
-									DamageBossBreak(boss, 150, shake);
-									if (boss.type == 0)
-									{
-										parryHitHandle = Novice::PlayAudio(parryHitSound, false, 1.0f);
-									}
-									if (!wasBroken && boss.isBroken && boss.type == 0)
-									{
-										jesseBreakHandle = Novice::PlayAudio(jesseBreakSound, false, 1.0f);
-										if (Novice::IsPlayingAudio(jesseChargeHandle))
-										{
-											Novice::StopAudio(jesseChargeHandle);
-										}
-									}
-									boss.flash = 10;
-									shake = 8;
-								}
-								continue;
-							}
-
-							if (!b.unparryable && player.parryTimer > 0 && HitBox(player.x - 24.0f, player.y - 24.0f, player.w + 48.0f, player.h + 48.0f, b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f)) {
-								if (b.wave) {
-									b.active = false;
-								}
-								else {
-									b.reflected = true;
-									b.useGravity = false;
-									float ang = atan2f(bcy - b.y, bcx - b.x);
-									b.vx = cosf(ang) * 14.0f;
-									b.vy = sinf(ang) * 14.0f;
-									b.r = 14.0f;
-								}
-
-								player.parryCooldown = 0;
-								player.invincible = 20;
-								player.parryFlash = 10;
-								parryHandle = Novice::PlayAudio(parrySound, false, 0.8f);
-								shake = 6;
-							}
-							else if (player.invincible == 0 && player.dashTimer == 0 &&
-								HitBox(player.x, player.y, player.w, player.h, b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f)) {
-								HurtPlayer(player, hitSound);
-								if (!b.wave) b.active = false;
-							}
-						}
-					}
-
-					if (boss.type == 2) {
-						bool bossRushActive = (boss.state == 1 && (boss.currentPattern == 0 || boss.currentPattern == 1) && boss.subState == 2);
-						if (bossRushActive && !boss.isBroken && !boss.hidden && HitBox(player.x, player.y, player.w, player.h, boss.x, boss.y, boss.w, boss.h)) {
-							if (player.invincible == 0 && player.dashTimer == 0) {
-								HurtPlayer(player, hitSound);
-							}
-						}
-					}
-					else if (!boss.isBroken && !boss.hidden && !boss.isDying && HitBox(player.x, player.y, player.w, player.h, boss.x, boss.y, boss.w, boss.h)) {
-						if (player.parryTimer > 0) {
-							boss.state = 4;
-							boss.timer = 70;
-							boss.flash = 8;
-							player.invincible = 30;
-							player.parryCooldown = 0;
-							player.parryFlash = 10;
-							parryHandle = Novice::PlayAudio(parrySound, false, 0.8f);
-							player.vy = -9.0f;
-							player.onGround = false;
-							shake = 10;
-						}
-						else if (player.invincible == 0 && player.dashTimer == 0) {
-							HurtPlayer(player, hitSound);
-						}
-					}
-				}
-
-				if (boss.hp <= 0) {
-					boss.hp = 0;
-					for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
-					for (int i = 0; i < kMaxLasers; i++) lasers[i].active = false;
-
-					if (boss.type == 0) {
-						if (!boss.isDying) {
-							boss.isDying = true;
-							boss.dieTimer = 0;
-							boss.isBroken = false;
-							boss.repelEffectTimer = 0;
-							boss.dir = ((player.x + player.w * 0.5f) > (boss.x + boss.w * 0.5f)) ? 1 : -1;
-							CancelAttack(player);
-							shake = 25;
-							hitStopTimer = 15;
-							jesseShootDownHandle = Novice::PlayAudio(jesseShootDownSound, false, 1.0f);
-							if (Novice::IsPlayingAudio(jesseChargeHandle)) {
-								Novice::StopAudio(jesseChargeHandle);
-							}
-						}
-					}
-					else {
-						if (bestFrames[currentStage] == 0 || playFrames < bestFrames[currentStage]) {
-							bestFrames[currentStage] = playFrames;
-						}
+						player.hp = 0;
 						shake = 0;
 						gShakeX = 0;
 						gShakeY = 0;
 						isScreenReversex = false;
 						isScreenReversey = false;
 						isReverseAttackUsed = false;
-						scene = kVictory;
+						scene = kGameOver;
 					}
 				}
-				else if (player.hp <= 0)
-				{
-					player.hp = 0;
-					shake = 0;
-					gShakeX = 0;
-					gShakeY = 0;
-					isScreenReversex = false;
-					isScreenReversey = false;
-					isReverseAttackUsed = false;
-					scene = kGameOver;
+			}
+		}
+		// チュートリアルシーンの処理
+		else if (scene == kTutorial) {
+			if (shake > 0) shake--;
+			if (boss.flash > 0) boss.flash--;
+			for (int i = 0; i < kMaxDamagePopups; i++) {
+				if (popups[i].timer > 0) popups[i].timer--;
+			}
+			// ESCキーでチュートリアルをスキップしてステージセレクトへ
+			if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) {
+				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 0.8f);
+				for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
+				tut.isMsgOpen = false;
+				scene = kStageSelect;
+			}
+			// 説明ウィンドウ表示中はゲーム進行が止まる
+			if (tut.isMsgOpen) {
+				if (pressStart) {
+					confirmationHandle = Novice::PlayAudio(confirmationSound, false, 0.8f);
+					tut.isMsgOpen = false;
+					if (tut.step == 4) {
+						scene = kStageSelect;
+					}
+				}
+			}
+			else {
+				// プレイヤー移動・ジャンプ・ダッシュ・攻撃・パリィ
+				player.vx = 0.0f;
+				if (keys[DIK_A]) { player.vx = -kMoveSpeed; player.dir = -1; }
+				if (keys[DIK_D]) { player.vx = kMoveSpeed; player.dir = 1; }
+
+				bool jumpTrigger = (preKeys[DIK_W] == 0 && keys[DIK_W] != 0) || (preKeys[DIK_SPACE] == 0 && keys[DIK_SPACE] != 0);
+				bool jumpHeld = keys[DIK_W] != 0 || keys[DIK_SPACE] != 0;
+
+				if (player.dashCooldown > 0) player.dashCooldown--;
+				if (player.parryCooldown > 0) player.parryCooldown--;
+				if (player.parryTimer > 0) player.parryTimer--;
+				if (player.parryFlash > 0) player.parryFlash--;
+
+				if (jumpTrigger && player.dashTimer == 0) {
+					if (player.onGround) {
+						CancelAttack(player);
+						player.vy = kJumpPower;
+						player.onGround = false;
+						player.jumpCount = 1;
+					}
+					else if (player.jumpCount < 2) {
+						CancelAttack(player);
+						player.vy = kJumpPower * 0.9f;
+						player.jumpCount = 2;
+					}
+				}
+				if (!player.onGround && player.vy < 0.0f && !jumpHeld) player.vy += 1.2f;
+
+				bool dashTrigger = (preKeys[DIK_LSHIFT] == 0 && keys[DIK_LSHIFT] != 0);
+				if (dashTrigger && player.dashTimer == 0 && player.dashCooldown == 0 && player.parryTimer == 0 && (player.onGround || player.airDashLeft > 0)) {
+					CancelAttack(player);
+					player.dashTimer = 10;
+					player.dashCooldown = 35;
+					player.dashDir = player.dir;
+					if (!player.onGround) player.airDashLeft--;
+				}
+
+				// Step2でパリィ解禁
+				if (tut.step >= 2 && Novice::IsTriggerMouse(1) && player.parryCooldown == 0 && player.dashTimer == 0) {
+					CancelAttack(player);
+					player.parryTimer = 12;
+					player.parryCooldown = 45;
+				}
+
+				// Step1以降で近接攻撃解禁
+				if (tut.step >= 1 && Novice::IsTriggerMouse(0) && player.dashTimer == 0 && player.parryTimer == 0) {
+					int adir = (boss.x + boss.w * 0.5f > player.x + player.w * 0.5f) ? 1 : -1;
+					if (keys[DIK_A]) adir = -1;
+					if (keys[DIK_D]) adir = 1;
+
+					bool canNext = player.atkHit && player.atkStep > 0 &&
+						((!player.atkAir && player.atkStep < 8) || (player.atkAir && player.atkStep < 4)) &&
+						(player.atkTimer <= 6 || player.comboWindow > 0);
+
+					if (canNext) {
+						StartAttack(player, player.atkAir, player.atkStep + 1, adir);
+					}
+					else if (player.atkTimer == 0 && player.comboWindow == 0) {
+						if (player.onGround) StartAttack(player, false, 1, adir);
+						else if (player.airComboLeft > 0) { player.airComboLeft--; StartAttack(player, true, 1, adir); }
+					}
+				}
+
+				if (player.atkTimer > 0) {
+					player.atkTimer--;
+					if (player.atkTimer == 0) {
+						if ((player.atkAir && player.atkHit && player.atkStep < 4) || (!player.atkAir && player.atkHit && player.atkStep < 8)) {
+							player.comboWindow = 22;
+						}
+						else {
+							player.atkStep = 0;
+						}
+					}
+				}
+				else if (player.comboWindow > 0) {
+					player.comboWindow--;
+					if (player.comboWindow == 0) player.atkStep = 0;
+				}
+
+				bool hover = (player.atkTimer > 0 && player.atkAir) || (player.comboWindow > 0);
+				if (player.atkTimer > 0 && !player.atkAir) player.vx = 0.0f;
+				else if (hover) player.vx *= 0.4f;
+
+				bool dashing = player.dashTimer > 0;
+				if (dashing) {
+					player.vx = player.dashDir * 18.0f;
+					player.vy = 0.0f;
+					player.dashTimer--;
+				}
+				else if (hover) {
+					player.vy = 0.0f;
+				}
+
+				player.x = Clamp(player.x + player.vx, 0.0f, kScreenW - player.w);
+				float prevBottom = player.y + player.h;
+				if (!dashing && !hover) player.vy += kGravity;
+				if (player.vy > kMaxFall) player.vy = kMaxFall;
+				player.y += player.vy;
+				player.onGround = false;
+
+				float landY;
+				if (player.vy >= 0.0f && LandOnPlatform(platforms, kPlatformNum, player.x, player.w, prevBottom, player.y + player.h, &landY)) {
+					player.y = landY - player.h;
+					player.vy = 0.0f;
+					player.onGround = true;
+					player.jumpCount = 0;
+					player.airDashLeft = 1;
+					player.airComboLeft = 1;
+					if (player.atkAir) CancelAttack(player);
+				}
+				if (player.invincible > 0) player.invincible--;
+
+				// 近接攻撃ヒット判定
+				if (player.atkTimer > 0 && player.atkTimer <= player.atkHi && player.atkTimer >= player.atkLo) {
+					float ax, ay, aw, ah;
+					MeleeBox(player, &ax, &ay, &aw, &ah);
+					if (!player.atkHit && HitBox(ax, ay, aw, ah, boss.x, boss.y, boss.w, boss.h)) {
+						player.atkHit = true;
+						int dmg = boss.isBroken ? static_cast<int>(player.atkDmg * 1.5f) : player.atkDmg;
+						if (tut.step < 3 && boss.hp - dmg <= 300) {
+							dmg = (boss.hp > 300) ? (boss.hp - 300) : 10;
+						}
+						boss.hp -= dmg;
+						SpawnDamagePopup(popups, boss, dmg, boss.isBroken);
+						boss.flash = 6;
+						shake = 6;
+						Novice::PlayAudio(boss.isBroken ? heavySound : lightSound, false, 0.7f);
+
+						if (tut.step == 1) {
+							tut.hitCount++;
+						}
+					}
+				}
+
+				// ステップごとの進行＆サンドバッグの弾発射
+				if (tut.step == 0) {
+					if (player.x >= 650.0f) {
+						tut.step = 1;
+						tut.isMsgOpen = true;
+					}
+				}
+				else if (tut.step == 1) {
+					if (tut.hitCount >= 3) {
+						tut.step = 2;
+						tut.isMsgOpen = true;
+						tut.shotTimer = 40;
+					}
+				}
+				else if (tut.step == 2) {
+					tut.shotTimer--;
+					if (tut.shotTimer <= 0) {
+						tut.shotTimer = 90;
+						float bcx = boss.x + boss.w * 0.5f;
+						float bcy = boss.y + boss.h * 0.5f;
+						float pcx = player.x + player.w * 0.5f;
+						float pcy = player.y + player.h * 0.5f;
+						float aim = atan2f(pcy - bcy, pcx - bcx);
+						FireAngle(ebullets, bcx, bcy, aim, 7.5f, 10.0f);
+						jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
+					}
+					if (boss.isBroken) {
+						for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
+						tut.step = 3;
+						tut.isMsgOpen = true;
+					}
+				}
+				else if (tut.step == 3) {
+					boss.breakTimer = kBreakDuration;
+					if (boss.hp <= 0) {
+						boss.hp = 0;
+						tut.step = 4;
+						tut.isMsgOpen = true;
+					}
+				}
+
+				// 弾の更新・パリィ判定
+				for (int i = 0; i < kMaxEBullets; i++) {
+					EBullet& b = ebullets[i];
+					if (!b.active) continue;
+					b.x += b.vx;
+					b.y += b.vy;
+					if (b.x < -60.0f || b.x > kScreenW + 60.0f || b.y < -60.0f || b.y > kScreenH + 60.0f) {
+						b.active = false;
+						continue;
+					}
+					if (b.reflected) {
+						if (HitBox(b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f, boss.x, boss.y, boss.w, boss.h)) {
+							b.active = false;
+							DamageBossBreak(boss, 150, shake);
+							jesseBreakHandle = Novice::PlayAudio(jesseBreakSound, false, 1.0f);
+							boss.flash = 10;
+						}
+						continue;
+					}
+					if (player.parryTimer > 0 && HitBox(player.x - 24.0f, player.y - 24.0f, player.w + 48.0f, player.h + 48.0f, b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f)) {
+						b.reflected = true;
+						float ang = atan2f((boss.y + boss.h * 0.5f) - b.y, (boss.x + boss.w * 0.5f) - b.x);
+						b.vx = cosf(ang) * 14.0f;
+						b.vy = sinf(ang) * 14.0f;
+						b.r = 14.0f;
+						player.parryCooldown = 0;
+						player.invincible = 20;
+						player.parryFlash = 10;
+						parryHandle = Novice::PlayAudio(parrySound, false, 0.8f);
+						shake = 6;
+					}
+					else if (player.invincible == 0 && player.dashTimer == 0 &&
+						HitBox(player.x, player.y, player.w, player.h, b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f)) {
+						b.active = false;
+						player.invincible = 60;
+						Novice::PlayAudio(hitSound, false, 1.0f);
+					}
 				}
 			}
 		}
@@ -2300,33 +2681,35 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		//アニメーション更新
 		//==================================================
 		// プレイヤー歩行アニメーション（1〜4枚目：index 0〜3 のループ）
-		if (scene == kPlay && player.onGround && fabsf(player.vx) > 0.1f && player.atkTimer == 0) {
-			playerWalkAnimTimer++;
-			if (playerWalkAnimTimer >= kPlayerAnimSpeed) {
-				playerWalkAnimTimer = 0;
-				playerWalkAnimFrame = (playerWalkAnimFrame + 1) % kPlayerWalkFrameCount;
+		if (!isPaused) {
+			if ((scene == kPlay || (scene == kTutorial && !tut.isMsgOpen)) && player.onGround && fabsf(player.vx) > 0.1f && player.atkTimer == 0) {
+				playerWalkAnimTimer++;
+				if (playerWalkAnimTimer >= kPlayerAnimSpeed) {
+					playerWalkAnimTimer = 0;
+					playerWalkAnimFrame = (playerWalkAnimFrame + 1) % kPlayerWalkFrameCount;
+				}
 			}
-		}
-		else {
-			playerWalkAnimFrame = 0;
-			playerWalkAnimTimer = 0;
-		}
+			else {
+				playerWalkAnimFrame = 0;
+				playerWalkAnimTimer = 0;
+			}
 
-		meteorAnimationTimer++;
-		if (meteorAnimationTimer >= kMeteorAnimationSpeed) {
-			meteorAnimationTimer = 0;
-			meteorAnimationFrame++;
-			if (meteorAnimationFrame >= 4) meteorAnimationFrame = 0;
-		}
-		jesseAnimTimer++;
-		if (jesseAnimTimer >= kJesseAnimSpeed) {
-			jesseAnimTimer = 0;
-			jesseAnimFrame = (jesseAnimFrame + 1) % kJesseFrameCount;
-		}
-		batAnimTimer++;
-		if (batAnimTimer >= kBatAnimSpeed) {
-			batAnimTimer = 0;
-			batAnimFrame = (batAnimFrame + 1) % kBatFrameCount;
+			meteorAnimationTimer++;
+			if (meteorAnimationTimer >= kMeteorAnimationSpeed) {
+				meteorAnimationTimer = 0;
+				meteorAnimationFrame++;
+				if (meteorAnimationFrame >= 4) meteorAnimationFrame = 0;
+			}
+			jesseAnimTimer++;
+			if (jesseAnimTimer >= kJesseAnimSpeed) {
+				jesseAnimTimer = 0;
+				jesseAnimFrame = (jesseAnimFrame + 1) % kJesseFrameCount;
+			}
+			batAnimTimer++;
+			if (batAnimTimer >= kBatAnimSpeed) {
+				batAnimTimer = 0;
+				batAnimFrame = (batAnimFrame + 1) % kBatFrameCount;
+			}
 		}
 		//==================================================
 		//描画処理
@@ -2402,7 +2785,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			}
 		}
 
-		if (scene == kPlay)
+		if (scene == kPlay || scene == kTutorial)
 		{
 			unsigned int bodyColor = 0;
 			if (boss.type == 0) bodyColor = 0x33CC99FF;
@@ -2443,7 +2826,23 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			}
 			if (!boss.hidden)
 			{
-				if (boss.type == 0)
+				if (scene == kTutorial)
+				{
+					unsigned int bagColor = 0xFFFFFFFF;
+					if (boss.flash > 0) bagColor = 0xFF8888FF;
+					else if (boss.isBroken) bagColor = 0xFFCC00FF;
+
+					Novice::DrawSprite(
+						static_cast<int>(boss.x) + gShakeX,
+						static_cast<int>(boss.y) + gShakeY,
+						punchingBagTexture,
+						1.0f,
+						1.0f,
+						0.0f,
+						bagColor
+					);
+				}
+				else if (boss.type == 0)
 				{
 					int currentTex = 0;
 					int frameW = kJesseFrameWidth;
@@ -2461,7 +2860,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					{
 						currentTex = (boss.dir == 1) ? jesseChargeAttackRightTexture : jesseChargeAttackLeftTexture;
 						const int kAnimStartTimer = 90;
-						const int kWaitAfterAnim = 60; 
+						const int kWaitAfterAnim = 60;
 
 						if (introTimer >= kAnimStartTimer)
 						{
@@ -2922,6 +3321,78 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				}
 			}
 		}
+		if (scene == kTutorial) {
+			//右上にスキップ案内を表示
+			GetFont().Printf(1070, 15, "ESC : SKIP");
+			const char* goalTexts[5] = {
+				"モクヒョウ: サンドバッグニ チカヅコウ (A/D)",
+				"モクヒョウ: ヒダリクリックデ 3カイ コウゲキ！",
+				"モクヒョウ: ミギクリックデ タマヲ パリィ！",
+				"モクヒョウ: ブレイクチュウニ タオソウ！",
+				"チュートリアル カンリョウ！"
+			};
+			PrintfCenter(640, 95, "%s", goalTexts[tut.step]);
+
+			// 説明ウィンドウ表示
+			if (tut.isMsgOpen) {
+				Novice::DrawBox(240, 200, 800, 260, 0.0f, 0x000000DD, kFillModeSolid);
+				Novice::DrawBox(240, 200, 800, 260, 0.0f, 0xFFCC22FF, kFillModeWireFrame);
+
+				if (tut.step == 0) {
+					PrintfCenter(640, 240, "【ステップ1：イドウト ジャンプ】");
+					PrintfCenter(640, 290, "A / D キーデ サユウニ イドウデキルゾ！");
+					PrintfCenter(640, 325, "SPACE デ ジャンプ、LSHIFT デ ダッシュダ！");
+				}
+				else if (tut.step == 1) {
+					PrintfCenter(640, 240, "【ステップ2：キンセツ コンボ】");
+					PrintfCenter(640, 290, "マウス ヒダリクリックデ ケンヲ フル！");
+					PrintfCenter(640, 325, "レンゾクデ クリックスルト コンボニ ナルゾ！");
+				}
+				else if (tut.step == 2) {
+					PrintfCenter(640, 240, "【ステップ3：パリィ（タマハネカエシ）】");
+					PrintfCenter(640, 290, "タマガ アタル チョクゼンニ ミギクリック！");
+					PrintfCenter(640, 325, "タマヲ ハネカエシテ ブレイクゲージヲ ケズロウ！");
+				}
+				else if (tut.step == 3) {
+					PrintfCenter(640, 240, "【ステップ4：ブレイク チャンス！】");
+					PrintfCenter(640, 290, "ゲージガ 0ニナルト テキガ ブレイク（キゼツ）スル！");
+					PrintfCenter(640, 325, "ブレイクチュウハ ダメージガ 1.5バイニ ナルゾ！");
+				}
+				else if (tut.step == 4) {
+					PrintfCenter(640, 240, "【チュートリアル クリア！】");
+					PrintfCenter(640, 290, "キホンソウサハ バッチリダ！");
+					PrintfCenter(640, 325, "ステージセレクトデ ボスニ イドモウ！");
+				}
+
+				if ((frame / 25) % 2 == 0) {
+					PrintfCenter(640, 405, "PRESS SPACE TO CONTINUE");
+				}
+			}
+		}
+		//ポーズ画面・操作説明の描画
+		if (isPaused) {
+			if (isShowInstructions) {
+				// 操作説明画像
+				Novice::DrawSprite(0, 0, operatingInstructionsTexture, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
+				PrintfCenter(640, 675, "PRESS SPACE OR ESC TO BACK");
+			}
+			else {
+				// ポーズ画像 
+				Novice::DrawSprite(0, 0, pauseTexture, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
+
+				const int itemY[3] = { 90, 300, 510 };
+				const int itemW[3] = { 620, 840, 1020 };
+				const int itemH = 175;
+
+				int selX = (kScreenW - itemW[pauseCursor]) / 2;
+				int selY = itemY[pauseCursor];
+
+				// 選択中の項目を黄色い枠と矢印で強調表示
+				Novice::DrawBox(selX, selY, itemW[pauseCursor], itemH, 0.0f, 0xFFDD00FF, kFillModeWireFrame);
+				Novice::DrawBox(selX - 2, selY - 2, itemW[pauseCursor] + 4, itemH + 4, 0.0f, 0xFFDD00FF, kFillModeWireFrame);
+				GetFont().Printf(selX - 45, selY + itemH / 2 - 12, ">>");
+			}
+		}
 		//タイトルでキャラクターが飛ぶ
 		if (scene == kTitle) {
 			if (isTitleJesseFlying) {
@@ -2953,6 +3424,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				PrintfCenter(640, 360, "PRESS SPACE TO START");
 			}
 		}
+
 		//ステージ選択画面の描画
 		else if (scene == kStageSelect)
 		{
@@ -3026,7 +3498,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				//ステージキャラの特徴
 				PrintfCenter(centerX + 10, boxY + static_cast<int>(200 * scaleY), "トクチョウ");
 				// ステージ1のトクチョウ
-				if (i == 0) 
+				if (i == 0)
 				{
 					PrintfCenter(centerX, boxY + static_cast<int>(230 * scaleY), "エンキョリコウゲキガトクイ");
 					PrintfCenter(centerX, boxY + static_cast<int>(255 * scaleY), "コウゲキウケスギルトオコル");
@@ -3055,7 +3527,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 		Novice::EndFrame();
 
-		if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) {
+		// タイトル画面でESCを押したとき終了する
+		if (scene == kTitle && preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) {
 			break;
 		}
 	}
