@@ -905,7 +905,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			}
 
 			if (pressStart) {
-				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 0.8f);
+				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
 				if (Novice::IsPlayingAudio(titleBgmHandle)) {
 					Novice::StopAudio(titleBgmHandle);
 				}
@@ -914,7 +914,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 			// チュートリアル画面の操作受付
 			if (pressStart) {
-				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 0.8f);
+				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
 				if (Novice::IsPlayingAudio(titleBgmHandle)) {
 					Novice::StopAudio(titleBgmHandle);
 				}
@@ -953,7 +953,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
 				}
 				if (pressStart) {
-					confirmationHandle = Novice::PlayAudio(confirmationSound, false, 0.8f);
+					confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
 					isStageStarting = true; // すぐにkPlayへ行かず、暗転フラグを立てる
 				}
 				if (preKeys[DIK_BACKSPACE] == 0 && keys[DIK_BACKSPACE] != 0) {
@@ -1081,7 +1081,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 					// 決定
 					if (pressStart) {
-						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 0.8f);
+						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
 						if (pauseCursor == 0) {
 							// キャンセル
 							isPaused = false;
@@ -2446,7 +2446,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			}
 			// ESCキーでチュートリアルをスキップしてステージセレクトへ
 			if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) {
-				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 0.8f);
+				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
 				for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
 				tut.isMsgOpen = false;
 				scene = kStageSelect;
@@ -2454,7 +2454,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			// 説明ウィンドウ表示中はゲーム進行が止まる
 			if (tut.isMsgOpen) {
 				if (pressStart) {
-					confirmationHandle = Novice::PlayAudio(confirmationSound, false, 0.8f);
+					confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
 					tut.isMsgOpen = false;
 					if (tut.step == 4) {
 						scene = kStageSelect;
