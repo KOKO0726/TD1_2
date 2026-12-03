@@ -2572,6 +2572,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					player.airComboLeft = 1;
 					if (player.atkAir) CancelAttack(player);
 				}
+			/*	if (isReverseAttackUsed == true)
+				{
+				
+					player.x += 20.0f;
+				}*/
 				if (player.invincible > 0) player.invincible--;
 
 				// 近接攻撃ヒット判定
@@ -3169,8 +3174,12 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			float spriteDrawX = player.x + (player.w - kPlayerFrameWidth) * 0.5f;
 			float spriteDrawY = player.y + player.h - kPlayerFrameHeight;
 			float rx = ReverseX(spriteDrawX, static_cast<float>(kPlayerFrameWidth));
-			//float ry = ReverseY(spriteDrawY, static_cast<float>(kPlayerFrameHeight));
+
+			if (isScreenReversex) {
+				spriteDrawX -= 40.0f;
+			}
 			float ry;
+	
 			//攻撃時時期も反転させる用のあれ
 			float playerRotation = 0.0f;
 			if (isScreenReversex && isScreenReversey) {
@@ -3184,6 +3193,15 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			else {
 				ry = spriteDrawY;
 			}
+			//テスト用
+			Rect(player.x, player.y, player.w, player.h, 0xFF000080);
+			// 浮き足場の当たり判定（緑）
+			for (int i = 1; i < activePlatformNum; i++) {
+				Rect(platforms[i].x, platforms[i].y,
+					platforms[i].w, 20.0f, 0x00FF0080);
+			}
+
+
 			if (player.dashTimer > 0) {
 				for (int i = 1; i <= 3; i++) {
 					float afterX = ReverseX(spriteDrawX - player.dashDir * i * 18.0f, static_cast<float>(kPlayerFrameWidth));
