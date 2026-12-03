@@ -551,11 +551,11 @@ static void ResetTutorial(Player& pl, EBullet* ebullets, Laser* lasers, Boss& ba
 	ResetGame(pl, ebullets, lasers, bag, groundY, 0);
 
 	// サンドバッグ用のステータス調整
-	bag.w =64.0f;
+	bag.w = 64.0f;
 	bag.h = 64.0f;
 	bag.x = 850.0f;
 	bag.y = groundY - bag.h;
-	bag.maxHp = 1500;
+	bag.maxHp = 2000;
 	bag.hp = bag.maxHp;
 	bag.maxBreakGauge = 150; // パリィ1回でブレイク
 	bag.breakGauge = bag.maxBreakGauge;
@@ -827,11 +827,16 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int frame = 0;
 	// チュートリアル用変数
 	TutorialState tut = {};
+
 	//暗転演出用の変数
 	bool isStageStarting = false;
 	bool isReturningToTitle = false;
+	bool isTutorialStarting = false;
+	bool isTutorialEnding = false;  
 	int fadeAlpha = 0;
 	const int kFadeSpeed = 10;
+	int stageSelectAnimTimer = 0;
+
 	// ポーズ管理用変数
 	bool isPaused = false;
 	bool isShowInstructions = false;
@@ -849,8 +854,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 		bool pressStart = (preKeys[DIK_SPACE] == 0 && keys[DIK_SPACE] != 0) || (preKeys[DIK_RETURN] == 0 && keys[DIK_RETURN] != 0);
 		if (scene == kTitle) {
-			// タイトル画面のフェードイン
-			if (fadeAlpha > 0) {
+			// タイトル画面のフェードイン（暗転中以外）
+			if (!isTutorialStarting && fadeAlpha > 0) {
 				fadeAlpha -= kFadeSpeed;
 				if (fadeAlpha < 0) fadeAlpha = 0;
 			}
@@ -904,35 +909,39 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				}
 			}
 
-			if (pressStart) {
-				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
-				if (Novice::IsPlayingAudio(titleBgmHandle)) {
-					Novice::StopAudio(titleBgmHandle);
+			// スタート受付（暗転中以外）
+			if (!isTutorialStarting) {
+				if (pressStart) {
+					confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
+					isTutorialStarting = true;
 				}
-				scene = kStageSelect;
 			}
+			else {
+				// 徐々に暗くして、真っ暗になったらチュートリアルへ
+				fadeAlpha += kFadeSpeed;
+				if (fadeAlpha >= 255) {
+					fadeAlpha = 255;
+					isTutorialStarting = false;
 
-			// チュートリアル画面の操作受付
-			if (pressStart) {
-				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
-				if (Novice::IsPlayingAudio(titleBgmHandle)) {
-					Novice::StopAudio(titleBgmHandle);
+					if (Novice::IsPlayingAudio(titleBgmHandle)) {
+						Novice::StopAudio(titleBgmHandle);
+					}
+					currentStage = 0;
+					introTimer = 0;
+					playFrames = 0;
+					shake = 0;
+					hitStopTimer = 0;
+					gShakeX = 0;
+					gShakeY = 0;
+					isPaused = false;
+					isShowInstructions = false;
+					isTutorialEnding = false;
+					for (int i = 0; i < kMaxIntroBats; i++) introBats[i].active = false;
+
+					ResetTutorial(player, ebullets, lasers, boss, tut, groundY);
+					for (int i = 0; i < kMaxDamagePopups; i++) popups[i].timer = 0;
+					scene = kTutorial;
 				}
-				// リセット処理
-				currentStage = 0;
-				introTimer = 0;
-				playFrames = 0;
-				shake = 0;
-				hitStopTimer = 0;
-				gShakeX = 0;
-				gShakeY = 0;
-				isPaused = false;
-				isShowInstructions = false;
-				for (int i = 0; i < kMaxIntroBats; i++) introBats[i].active = false;
-
-				ResetTutorial(player, ebullets, lasers, boss, tut, groundY);
-				for (int i = 0; i < kMaxDamagePopups; i++) popups[i].timer = 0;
-				scene = kTutorial;
 			}
 		}
 		else if (scene == kStageSelect)
@@ -942,30 +951,53 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				stageSelectBgmHandle = Novice::PlayAudio(stageSelectBgmSound, true, 0.5f);
 			}
 
-			// ▼ 暗転中ではないときだけ操作を受け付ける
-			if (!isStageStarting) {
-				if ((preKeys[DIK_A] == 0 && keys[DIK_A] != 0) || (preKeys[DIK_LEFT] == 0 && keys[DIK_LEFT] != 0)) {
-					selectedStage = (selectedStage - 1 + kTotalStages) % kTotalStages;
-					cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
+			// 降りてくる演出タイマーを進める
+			stageSelectAnimTimer++;
+
+			// 暗転中ではないとき
+			if (!isStageStarting && !isReturningToTitle) {
+				// 遷移直後のフェードイン
+				if (fadeAlpha > 0) {
+					fadeAlpha -= kFadeSpeed;
+					if (fadeAlpha < 0) fadeAlpha = 0;
 				}
-				if ((preKeys[DIK_D] == 0 && keys[DIK_D] != 0) || (preKeys[DIK_RIGHT] == 0 && keys[DIK_RIGHT] != 0)) {
-					selectedStage = (selectedStage + 1) % kTotalStages;
-					cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
+
+				// 降りてくる演出が終わってから操作受付（約0.5秒後）
+				if (stageSelectAnimTimer >= 30) {
+					if ((preKeys[DIK_A] == 0 && keys[DIK_A] != 0) || (preKeys[DIK_LEFT] == 0 && keys[DIK_LEFT] != 0)) {
+						selectedStage = (selectedStage - 1 + kTotalStages) % kTotalStages;
+						cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
+					}
+					if ((preKeys[DIK_D] == 0 && keys[DIK_D] != 0) || (preKeys[DIK_RIGHT] == 0 && keys[DIK_RIGHT] != 0)) {
+						selectedStage = (selectedStage + 1) % kTotalStages;
+						cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
+					}
+					if (pressStart) {
+						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
+						isStageStarting = true; // すぐにkPlayへ行かず、暗転フラグを立てる
+					}
+					if (preKeys[DIK_BACKSPACE] == 0 && keys[DIK_BACKSPACE] != 0) {
+						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
+						isReturningToTitle = true; // すぐにkTitleへ行かず暗転開始
+					}
 				}
-				if (pressStart) {
-					confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
-					isStageStarting = true; // すぐにkPlayへ行かず、暗転フラグを立てる
-				}
-				if (preKeys[DIK_BACKSPACE] == 0 && keys[DIK_BACKSPACE] != 0) {
-					cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 1.0f);
+			}
+			else if (isReturningToTitle) 
+			{
+				// タイトルへ戻る暗転処理
+				fadeAlpha += kFadeSpeed;
+				if (fadeAlpha >= 255) {
+					fadeAlpha = 255;
+					isReturningToTitle = false;
 					if (Novice::IsPlayingAudio(stageSelectBgmHandle)) {
 						Novice::StopAudio(stageSelectBgmHandle);
 					}
 					scene = kTitle;
 				}
 			}
-			else {
-				// ▼ 画面を徐々に暗くする
+			else 
+			{
+				// 画面を徐々に暗くする
 				fadeAlpha += kFadeSpeed;
 				if (fadeAlpha >= 255) {
 					fadeAlpha = 255;
@@ -1000,7 +1032,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					isShowInstructions = false;
 					pauseCursor = 0;
 					scene = kPlay;
-
 				}
 			}
 		}
@@ -1016,6 +1047,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			if (pressStart) {
 				//決定したときの音
 				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
+				stageSelectAnimTimer = 0;
 				scene = kStageSelect;
 			}
 		}
@@ -2438,250 +2470,272 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			}
 		}
 		// チュートリアルシーンの処理
-		else if (scene == kTutorial) {
+		else if (scene == kTutorial)
+		{
 			if (shake > 0) shake--;
 			if (boss.flash > 0) boss.flash--;
-			for (int i = 0; i < kMaxDamagePopups; i++) {
+			for (int i = 0; i < kMaxDamagePopups; i++)
+			{
 				if (popups[i].timer > 0) popups[i].timer--;
 			}
-			// ESCキーでチュートリアルをスキップしてステージセレクトへ
-			if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) {
-				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
-				for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
-				tut.isMsgOpen = false;
-				scene = kStageSelect;
-			}
-			// 説明ウィンドウ表示中はゲーム進行が止まる
-			if (tut.isMsgOpen) {
-				if (pressStart) {
-					confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
+
+			// 終了暗転中なら画面を暗くし、真っ暗になったらステージセレクトへ
+			if (isTutorialEnding) {
+				fadeAlpha += kFadeSpeed;
+				if (fadeAlpha >= 255) {
+					fadeAlpha = 255;
+					isTutorialEnding = false;
+					for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
 					tut.isMsgOpen = false;
-					if (tut.step == 4) {
-						scene = kStageSelect;
-					}
+					stageSelectAnimTimer = 0;
+					scene = kStageSelect;
 				}
 			}
 			else {
-				// プレイヤー移動・ジャンプ・ダッシュ・攻撃・パリィ
-				player.vx = 0.0f;
-				if (keys[DIK_A]) { player.vx = -kMoveSpeed; player.dir = -1; }
-				if (keys[DIK_D]) { player.vx = kMoveSpeed; player.dir = 1; }
-
-				bool jumpTrigger = (preKeys[DIK_W] == 0 && keys[DIK_W] != 0) || (preKeys[DIK_SPACE] == 0 && keys[DIK_SPACE] != 0);
-				bool jumpHeld = keys[DIK_W] != 0 || keys[DIK_SPACE] != 0;
-
-				if (player.dashCooldown > 0) player.dashCooldown--;
-				if (player.parryCooldown > 0) player.parryCooldown--;
-				if (player.parryTimer > 0) player.parryTimer--;
-				if (player.parryFlash > 0) player.parryFlash--;
-
-				if (jumpTrigger && player.dashTimer == 0) {
-					if (player.onGround) {
-						CancelAttack(player);
-						player.vy = kJumpPower;
-						player.onGround = false;
-						player.jumpCount = 1;
-					}
-					else if (player.jumpCount < 2) {
-						CancelAttack(player);
-						player.vy = kJumpPower * 0.9f;
-						player.jumpCount = 2;
-					}
-				}
-				if (!player.onGround && player.vy < 0.0f && !jumpHeld) player.vy += 1.2f;
-
-				bool dashTrigger = (preKeys[DIK_LSHIFT] == 0 && keys[DIK_LSHIFT] != 0);
-				if (dashTrigger && player.dashTimer == 0 && player.dashCooldown == 0 && player.parryTimer == 0 && (player.onGround || player.airDashLeft > 0)) {
-					CancelAttack(player);
-					player.dashTimer = 10;
-					player.dashCooldown = 35;
-					player.dashDir = player.dir;
-					if (!player.onGround) player.airDashLeft--;
+				// 開始時のフェードイン
+				if (fadeAlpha > 0) {
+					fadeAlpha -= kFadeSpeed;
+					if (fadeAlpha < 0) fadeAlpha = 0;
 				}
 
-				// Step2でパリィ解禁
-				if (tut.step >= 2 && Novice::IsTriggerMouse(1) && player.parryCooldown == 0 && player.dashTimer == 0) {
-					CancelAttack(player);
-					player.parryTimer = 12;
-					player.parryCooldown = 45;
+				// ESCキーでチュートリアルをスキップして暗転開始
+				if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0)
+				{
+					confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
+					isTutorialEnding = true;
 				}
-
-				// Step1以降で近接攻撃解禁
-				if (tut.step >= 1 && Novice::IsTriggerMouse(0) && player.dashTimer == 0 && player.parryTimer == 0) {
-					int adir = (boss.x + boss.w * 0.5f > player.x + player.w * 0.5f) ? 1 : -1;
-					if (keys[DIK_A]) adir = -1;
-					if (keys[DIK_D]) adir = 1;
-
-					bool canNext = player.atkHit && player.atkStep > 0 &&
-						((!player.atkAir && player.atkStep < 8) || (player.atkAir && player.atkStep < 4)) &&
-						(player.atkTimer <= 6 || player.comboWindow > 0);
-
-					if (canNext) {
-						StartAttack(player, player.atkAir, player.atkStep + 1, adir);
-					}
-					else if (player.atkTimer == 0 && player.comboWindow == 0) {
-						if (player.onGround) StartAttack(player, false, 1, adir);
-						else if (player.airComboLeft > 0) { player.airComboLeft--; StartAttack(player, true, 1, adir); }
-					}
-				}
-
-				if (player.atkTimer > 0) {
-					player.atkTimer--;
-					if (player.atkTimer == 0) {
-						if ((player.atkAir && player.atkHit && player.atkStep < 4) || (!player.atkAir && player.atkHit && player.atkStep < 8)) {
-							player.comboWindow = 22;
+				// 説明ウィンドウ表示中はゲーム進行が止まる
+				else if (tut.isMsgOpen) {
+					if (pressStart) {
+						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
+						if (tut.step == 4) {
+							// クリアウィンドウを閉じたら暗転開始
+							isTutorialEnding = true;
 						}
 						else {
-							player.atkStep = 0;
+							tut.isMsgOpen = false;
 						}
 					}
 				}
-				else if (player.comboWindow > 0) {
-					player.comboWindow--;
-					if (player.comboWindow == 0) player.atkStep = 0;
-				}
+				else {
+					// プレイヤー移動・ジャンプ・ダッシュ・攻撃・パリィ
+					player.vx = 0.0f;
+					if (keys[DIK_A]) { player.vx = -kMoveSpeed; player.dir = -1; }
+					if (keys[DIK_D]) { player.vx = kMoveSpeed; player.dir = 1; }
 
-				bool hover = (player.atkTimer > 0 && player.atkAir) || (player.comboWindow > 0);
-				if (player.atkTimer > 0 && !player.atkAir) player.vx = 0.0f;
-				else if (hover) player.vx *= 0.4f;
+					bool jumpTrigger = (preKeys[DIK_W] == 0 && keys[DIK_W] != 0) || (preKeys[DIK_SPACE] == 0 && keys[DIK_SPACE] != 0);
+					bool jumpHeld = keys[DIK_W] != 0 || keys[DIK_SPACE] != 0;
 
-				bool dashing = player.dashTimer > 0;
-				if (dashing) {
-					player.vx = player.dashDir * 18.0f;
-					player.vy = 0.0f;
-					player.dashTimer--;
-				}
-				else if (hover) {
-					player.vy = 0.0f;
-				}
+					if (player.dashCooldown > 0) player.dashCooldown--;
+					if (player.parryCooldown > 0) player.parryCooldown--;
+					if (player.parryTimer > 0) player.parryTimer--;
+					if (player.parryFlash > 0) player.parryFlash--;
 
-				player.x = Clamp(player.x + player.vx, 0.0f, kScreenW - player.w);
-				float prevBottom = player.y + player.h;
-				if (!dashing && !hover) player.vy += kGravity;
-				if (player.vy > kMaxFall) player.vy = kMaxFall;
-				player.y += player.vy;
-				player.onGround = false;
-
-				float landY;
-				if (player.vy >= 0.0f && LandOnPlatform(platforms, kPlatformNum, player.x, player.w, prevBottom, player.y + player.h, &landY)) {
-					player.y = landY - player.h;
-					player.vy = 0.0f;
-					player.onGround = true;
-					player.jumpCount = 0;
-					player.airDashLeft = 1;
-					player.airComboLeft = 1;
-					if (player.atkAir) CancelAttack(player);
-				}
-			/*	if (isReverseAttackUsed == true)
-				{
-				
-					player.x += 20.0f;
-				}*/
-				if (player.invincible > 0) player.invincible--;
-
-				// 近接攻撃ヒット判定
-				if (player.atkTimer > 0 && player.atkTimer <= player.atkHi && player.atkTimer >= player.atkLo) {
-					float ax, ay, aw, ah;
-					MeleeBox(player, &ax, &ay, &aw, &ah);
-					if (!player.atkHit && HitBox(ax, ay, aw, ah, boss.x, boss.y, boss.w, boss.h)) {
-						player.atkHit = true;
-						int dmg = boss.isBroken ? static_cast<int>(player.atkDmg * 1.5f) : player.atkDmg;
-						if (tut.step < 3 && boss.hp - dmg <= 300) {
-							dmg = (boss.hp > 300) ? (boss.hp - 300) : 10;
+					if (jumpTrigger && player.dashTimer == 0) {
+						if (player.onGround) {
+							CancelAttack(player);
+							player.vy = kJumpPower;
+							player.onGround = false;
+							player.jumpCount = 1;
 						}
-						boss.hp -= dmg;
-						SpawnDamagePopup(popups, boss, dmg, boss.isBroken);
-						boss.flash = 6;
-						shake = 6;
-						Novice::PlayAudio(boss.isBroken ? heavySound : lightSound, false, 0.7f);
-
-						if (tut.step == 1) {
-							tut.hitCount++;
+						else if (player.jumpCount < 2) {
+							CancelAttack(player);
+							player.vy = kJumpPower * 0.9f;
+							player.jumpCount = 2;
 						}
 					}
-				}
+					if (!player.onGround && player.vy < 0.0f && !jumpHeld) player.vy += 1.2f;
 
-				// ステップごとの進行＆サンドバッグの弾発射
-				if (tut.step == 0) {
-					if (player.x >= 650.0f) {
-						tut.step = 1;
-						tut.isMsgOpen = true;
+					bool dashTrigger = (preKeys[DIK_LSHIFT] == 0 && keys[DIK_LSHIFT] != 0);
+					if (dashTrigger && player.dashTimer == 0 && player.dashCooldown == 0 && player.parryTimer == 0 && (player.onGround || player.airDashLeft > 0)) {
+						CancelAttack(player);
+						player.dashTimer = 10;
+						player.dashCooldown = 35;
+						player.dashDir = player.dir;
+						if (!player.onGround) player.airDashLeft--;
 					}
-				}
-				else if (tut.step == 1) {
-					if (tut.hitCount >= 3) {
-						tut.step = 2;
-						tut.isMsgOpen = true;
-						tut.shotTimer = 40;
-					}
-				}
-				else if (tut.step == 2) {
-					tut.shotTimer--;
-					if (tut.shotTimer <= 0) {
-						tut.shotTimer = 90;
-						float bcx = boss.x + boss.w * 0.5f;
-						float bcy = boss.y + boss.h * 0.5f;
-						float pcx = player.x + player.w * 0.5f;
-						float pcy = player.y + player.h * 0.5f;
-						float aim = atan2f(pcy - bcy, pcx - bcx);
-						FireAngle(ebullets, bcx, bcy, aim, 7.5f, 10.0f);
-						jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
-					}
-					if (boss.isBroken) {
-						for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
-						tut.step = 3;
-						tut.isMsgOpen = true;
-					}
-				}
-				else if (tut.step == 3) {
-					boss.breakTimer = kBreakDuration;
-					if (boss.hp <= 0) {
-						boss.hp = 0;
-						tut.step = 4;
-						tut.isMsgOpen = true;
-					}
-				}
 
-				// 弾の更新・パリィ判定
-				for (int i = 0; i < kMaxEBullets; i++) {
-					EBullet& b = ebullets[i];
-					if (!b.active) continue;
-					b.x += b.vx;
-					b.y += b.vy;
-					if (b.x < -60.0f || b.x > kScreenW + 60.0f || b.y < -60.0f || b.y > kScreenH + 60.0f) {
-						b.active = false;
-						continue;
+					// Step2でパリィ解禁
+					if (tut.step >= 2 && Novice::IsTriggerMouse(1) && player.parryCooldown == 0 && player.dashTimer == 0) {
+						CancelAttack(player);
+						player.parryTimer = 12;
+						player.parryCooldown = 45;
 					}
-					if (b.reflected) {
-						if (HitBox(b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f, boss.x, boss.y, boss.w, boss.h)) {
+
+					// Step1以降で近接攻撃解禁
+					if (tut.step >= 1 && Novice::IsTriggerMouse(0) && player.dashTimer == 0 && player.parryTimer == 0) {
+						int adir = (boss.x + boss.w * 0.5f > player.x + player.w * 0.5f) ? 1 : -1;
+						if (keys[DIK_A]) adir = -1;
+						if (keys[DIK_D]) adir = 1;
+
+						bool canNext = player.atkHit && player.atkStep > 0 &&
+							((!player.atkAir && player.atkStep < 8) || (player.atkAir && player.atkStep < 4)) &&
+							(player.atkTimer <= 6 || player.comboWindow > 0);
+
+						if (canNext) {
+							StartAttack(player, player.atkAir, player.atkStep + 1, adir);
+						}
+						else if (player.atkTimer == 0 && player.comboWindow == 0) {
+							if (player.onGround) StartAttack(player, false, 1, adir);
+							else if (player.airComboLeft > 0) { player.airComboLeft--; StartAttack(player, true, 1, adir); }
+						}
+					}
+
+					if (player.atkTimer > 0) {
+						player.atkTimer--;
+						if (player.atkTimer == 0) {
+							if ((player.atkAir && player.atkHit && player.atkStep < 4) || (!player.atkAir && player.atkHit && player.atkStep < 8)) {
+								player.comboWindow = 22;
+							}
+							else {
+								player.atkStep = 0;
+							}
+						}
+					}
+					else if (player.comboWindow > 0) {
+						player.comboWindow--;
+						if (player.comboWindow == 0) player.atkStep = 0;
+					}
+
+					bool hover = (player.atkTimer > 0 && player.atkAir) || (player.comboWindow > 0);
+					if (player.atkTimer > 0 && !player.atkAir) player.vx = 0.0f;
+					else if (hover) player.vx *= 0.4f;
+
+					bool dashing = player.dashTimer > 0;
+					if (dashing) {
+						player.vx = player.dashDir * 18.0f;
+						player.vy = 0.0f;
+						player.dashTimer--;
+					}
+					else if (hover) {
+						player.vy = 0.0f;
+					}
+
+					player.x = Clamp(player.x + player.vx, 0.0f, kScreenW - player.w);
+					float prevBottom = player.y + player.h;
+					if (!dashing && !hover) player.vy += kGravity;
+					if (player.vy > kMaxFall) player.vy = kMaxFall;
+					player.y += player.vy;
+					player.onGround = false;
+
+					float landY;
+					if (player.vy >= 0.0f && LandOnPlatform(platforms, kPlatformNum, player.x, player.w, prevBottom, player.y + player.h, &landY)) {
+						player.y = landY - player.h;
+						player.vy = 0.0f;
+						player.onGround = true;
+						player.jumpCount = 0;
+						player.airDashLeft = 1;
+						player.airComboLeft = 1;
+						if (player.atkAir) CancelAttack(player);
+					}
+					if (player.invincible > 0) player.invincible--;
+
+					// 近接攻撃ヒット判定
+					if (player.atkTimer > 0 && player.atkTimer <= player.atkHi && player.atkTimer >= player.atkLo) {
+						float ax, ay, aw, ah;
+						MeleeBox(player, &ax, &ay, &aw, &ah);
+						if (!player.atkHit && HitBox(ax, ay, aw, ah, boss.x, boss.y, boss.w, boss.h)) {
+							player.atkHit = true;
+							int dmg = boss.isBroken
+								? static_cast<int>(player.atkDmg * 1.5f)
+								: (player.atkDmg / 10);
+							if (tut.step < 3 && boss.hp - dmg <= 300)
+							{
+								dmg = (boss.hp > 300) ? (boss.hp - 300) : 0;
+							}
+							boss.hp -= dmg;
+							SpawnDamagePopup(popups, boss, dmg, boss.isBroken);
+							boss.flash = 6;
+							shake = 6;
+							Novice::PlayAudio(boss.isBroken ? heavySound : lightSound, false, 0.7f);
+							if (tut.step == 1) {
+								tut.hitCount++;
+							}
+						}
+					}
+
+					// ステップごとの進行＆サンドバッグの弾発射
+					if (tut.step == 0) {
+						if (player.x >= 650.0f) {
+							tut.step = 1;
+							tut.isMsgOpen = true;
+						}
+					}
+					else if (tut.step == 1) {
+						if (tut.hitCount >= 3) {
+							tut.step = 2;
+							tut.isMsgOpen = true;
+							tut.shotTimer = 40;
+						}
+					}
+					else if (tut.step == 2) {
+						tut.shotTimer--;
+						if (tut.shotTimer <= 0) {
+							tut.shotTimer = 90;
+							float bcx = boss.x + boss.w * 0.5f;
+							float bcy = boss.y + boss.h * 0.5f;
+							float pcx = player.x + player.w * 0.5f;
+							float pcy = player.y + player.h * 0.5f;
+							float aim = atan2f(pcy - bcy, pcx - bcx);
+							FireAngle(ebullets, bcx, bcy, aim, 7.5f, 10.0f);
+							jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
+						}
+						if (boss.isBroken) {
+							for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
+							tut.step = 3;
+							tut.isMsgOpen = true;
+						}
+					}
+					else if (tut.step == 3) {
+						boss.breakTimer = kBreakDuration;
+						if (boss.hp <= 0) {
+							boss.hp = 0;
+							tut.step = 4;
+							tut.isMsgOpen = true;
+						}
+					}
+
+					// 弾の更新・パリィ判定
+					for (int i = 0; i < kMaxEBullets; i++) {
+						EBullet& b = ebullets[i];
+						if (!b.active) continue;
+						b.x += b.vx;
+						b.y += b.vy;
+						if (b.x < -60.0f || b.x > kScreenW + 60.0f || b.y < -60.0f || b.y > kScreenH + 60.0f) {
 							b.active = false;
-							DamageBossBreak(boss, 150, shake);
-							jesseBreakHandle = Novice::PlayAudio(jesseBreakSound, false, 1.0f);
-							boss.flash = 10;
+							continue;
 						}
-						continue;
-					}
-					if (player.parryTimer > 0 && HitBox(player.x - 24.0f, player.y - 24.0f, player.w + 48.0f, player.h + 48.0f, b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f)) {
-						b.reflected = true;
-						float ang = atan2f((boss.y + boss.h * 0.5f) - b.y, (boss.x + boss.w * 0.5f) - b.x);
-						b.vx = cosf(ang) * 14.0f;
-						b.vy = sinf(ang) * 14.0f;
-						b.r = 14.0f;
-						player.parryCooldown = 0;
-						player.invincible = 20;
-						player.parryFlash = 10;
-						parryHandle = Novice::PlayAudio(parrySound, false, 0.8f);
-						shake = 6;
-					}
-					else if (player.invincible == 0 && player.dashTimer == 0 &&
-						HitBox(player.x, player.y, player.w, player.h, b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f)) {
-						b.active = false;
-						player.invincible = 60;
-						Novice::PlayAudio(hitSound, false, 1.0f);
+						if (b.reflected) {
+							if (HitBox(b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f, boss.x, boss.y, boss.w, boss.h)) {
+								b.active = false;
+								DamageBossBreak(boss, 150, shake);
+								jesseBreakHandle = Novice::PlayAudio(jesseBreakSound, false, 1.0f);
+								boss.flash = 10;
+							}
+							continue;
+						}
+						if (player.parryTimer > 0 && HitBox(player.x - 24.0f, player.y - 24.0f, player.w + 48.0f, player.h + 48.0f, b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f)) {
+							b.reflected = true;
+							float ang = atan2f((boss.y + boss.h * 0.5f) - b.y, (boss.x + boss.w * 0.5f) - b.x);
+							b.vx = cosf(ang) * 14.0f;
+							b.vy = sinf(ang) * 14.0f;
+							b.r = 14.0f;
+							player.parryCooldown = 0;
+							player.invincible = 20;
+							player.parryFlash = 10;
+							parryHandle = Novice::PlayAudio(parrySound, false, 0.8f);
+							shake = 6;
+						}
+						else if (player.invincible == 0 && player.dashTimer == 0 &&
+							HitBox(player.x, player.y, player.w, player.h, b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f)) {
+							b.active = false;
+							player.invincible = 60;
+							Novice::PlayAudio(hitSound, false, 1.0f);
+						}
 					}
 				}
 			}
-		}
+			}
 		//==================================================
 		//アニメーション更新
 		//==================================================
@@ -2735,7 +2789,13 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		int displayStage = (scene == kStageSelect) ? selectedStage : currentStage;
 		int displayPlatformNum = (displayStage == 2) ? 1 : kPlatformNum;
 
-		if (scene != kTitle && displayStage == 0) {
+		if (scene == kTutorial) 
+		{
+			// チュートリアル用の背景
+			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x3B341BFF, kFillModeSolid);
+		}
+		else if (scene != kTitle && displayStage == 0) 
+		{
 			// ステージ1の背景
 			Novice::DrawSprite(
 				gShakeX,
@@ -2747,23 +2807,32 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				0xFFFFFFFF
 			);
 		}
-		else if (scene != kTitle && displayStage == 1) {
+		else if (scene != kTitle && displayStage == 1) 
+		{
 			// ステージ2の背景
 			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x3B1B1BFF, kFillModeSolid);
 		}
-		else if (scene != kTitle && displayStage == 2) {
+		else if (scene != kTitle && displayStage == 2) 
+		{
 			// ステージ3の背景
 			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x2B1B3BFF, kFillModeSolid);
 		}
-		else {
+		else 
+		{
 			// タイトル画面などのデフォルト背景
 			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x1B1F3BFF, kFillModeSolid);
 		}
 
-		for (int i = 0; i < displayPlatformNum; i++) {
+		for (int i = 0; i < displayPlatformNum; i++)
+		{
 			float h = (i == 0) ? (kScreenH - platforms[i].y) : 20.0f;
 
-			if (displayStage == 0 && i == 0) {
+			if (scene == kTutorial) {
+				// チュートリアル用の床
+				Rect(platforms[i].x, platforms[i].y, platforms[i].w, h, (i == 0) ? 0x8A7528FF : 0xD4B83CFF);
+			}
+			else if (displayStage == 0 && i == 0) 
+			{
 				Novice::DrawSprite(
 					static_cast<int>(platforms[i].x) + gShakeX,
 					static_cast<int>(platforms[i].y) + gShakeY,
@@ -3173,38 +3242,27 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 			float spriteDrawX = player.x + (player.w - kPlayerFrameWidth) * 0.5f;
 			float spriteDrawY = player.y + player.h - kPlayerFrameHeight;
-			float rx = ReverseX(spriteDrawX, static_cast<float>(kPlayerFrameWidth));
 
-			if (isScreenReversex) {
-				spriteDrawX -= 40.0f;
-			}
-			float ry;
-	
-			//攻撃時時期も反転させる用のあれ
+			float rx = ReverseX(spriteDrawX, static_cast<float>(kPlayerFrameWidth));
+			float ry = ReverseY(spriteDrawY, static_cast<float>(kPlayerFrameHeight));
+
+			// 上下左右反転時は180度回転させる（左上基準で回転するため幅・高さ分ずらす）
 			float playerRotation = 0.0f;
 			if (isScreenReversex && isScreenReversey) {
 				playerRotation = kPi;
-			}
-			if (isScreenReversey) {
-				// 反転時は当たり判定の位置を基準に画像を配置する
-				ry = ReverseY(player.y, player.h)
-					+ player.h + 20;
+				rx += static_cast<float>(kPlayerFrameWidth);
+				ry += static_cast<float>(kPlayerFrameHeight);
 			}
 			else {
 				ry = spriteDrawY;
 			}
-			//テスト用
-			Rect(player.x, player.y, player.w, player.h, 0xFF000080);
-			// 浮き足場の当たり判定（緑）
-			for (int i = 1; i < activePlatformNum; i++) {
-				Rect(platforms[i].x, platforms[i].y,
-					platforms[i].w, 20.0f, 0x00FF0080);
-			}
-
 
 			if (player.dashTimer > 0) {
 				for (int i = 1; i <= 3; i++) {
 					float afterX = ReverseX(spriteDrawX - player.dashDir * i * 18.0f, static_cast<float>(kPlayerFrameWidth));
+					if (isScreenReversex && isScreenReversey) {
+						afterX += static_cast<float>(kPlayerFrameWidth);
+					}
 					Novice::DrawSpriteRect(
 						static_cast<int>(afterX) + gShakeX,
 						static_cast<int>(ry) + gShakeY,
@@ -3215,7 +3273,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						playerTex,
 						1.0f / 6.0f,
 						1.0f,
-						0.0f,
+						playerRotation,
 						0x4AA8FF40
 					);
 				}
@@ -3339,9 +3397,10 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				}
 			}
 		}
-		if (scene == kTutorial) {
+		if (scene == kTutorial) 
+		{
 			//右上にスキップ案内を表示
-			GetFont().Printf(1070, 15, "ESC : SKIP");
+			GetFont().Printf(900, 15, "ESC : チュートリアルをSKIP");
 			const char* goalTexts[5] = {
 				"モクヒョウ: サンドバッグニ チカヅコウ (A/D)",
 				"モクヒョウ: ヒダリクリックデ 3カイ コウゲキ！",
@@ -3367,14 +3426,16 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					PrintfCenter(640, 325, "レンゾクデ クリックスルト コンボニ ナルゾ！");
 				}
 				else if (tut.step == 2) {
-					PrintfCenter(640, 240, "【ステップ3：パリィ（タマハネカエシ）】");
-					PrintfCenter(640, 290, "タマガ アタル チョクゼンニ ミギクリック！");
-					PrintfCenter(640, 325, "タマヲ ハネカエシテ ブレイクゲージヲ ケズロウ！");
+					PrintfCenter(640, 235, "【ステップ3：パリィ（タマハネカエシ）】");
+					PrintfCenter(640, 280, "フダンハ カタクテ ダメージガ アマリ トオラナイ！");
+					PrintfCenter(640, 315, "タマガ アタル チョクゼンニ ミギクリックデ パリィ！");
+					PrintfCenter(640, 350, "ハネカエシテ ブレイクゲージヲ ケズロウ！");
 				}
 				else if (tut.step == 3) {
-					PrintfCenter(640, 240, "【ステップ4：ブレイク チャンス！】");
-					PrintfCenter(640, 290, "ゲージガ 0ニナルト テキガ ブレイク（キゼツ）スル！");
-					PrintfCenter(640, 325, "ブレイクチュウハ ダメージガ 1.5バイニ ナルゾ！");
+					PrintfCenter(640, 235, "【ステップ4：ブレイク チャンス！】");
+					PrintfCenter(640, 280, "ゲージガ 0ニナルト テキガ ブレイク（キゼツ）スル！");
+					PrintfCenter(640, 315, "ブレイクチュウハ ボウギョガ クズレテ ダイダメージ！");
+					PrintfCenter(640, 350, "イッキニ コウゲキシテ タオシキロ！");
 				}
 				else if (tut.step == 4) {
 					PrintfCenter(640, 240, "【チュートリアル クリア！】");
@@ -3388,13 +3449,16 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			}
 		}
 		//ポーズ画面・操作説明の描画
-		if (isPaused) {
-			if (isShowInstructions) {
+		if (isPaused) 
+		{
+			if (isShowInstructions) 
+			{
 				// 操作説明画像
 				Novice::DrawSprite(0, 0, operatingInstructionsTexture, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
 				PrintfCenter(640, 675, "PRESS SPACE OR ESC TO BACK");
 			}
-			else {
+			else 
+			{
 				// ポーズ画像 
 				Novice::DrawSprite(0, 0, pauseTexture, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
 
@@ -3455,12 +3519,24 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			const int boxH = 520;
 			const int boxGap = 35;
 			const int boxStartX = (kScreenW - (boxW * kTotalStages + boxGap * (kTotalStages - 1))) / 2;
-			const int boxY = 120;
+			const int targetBoxY = 120; // 最終的なY座標
 
 			const float scaleX = static_cast<float>(boxW) / 300.0f;
 			const float scaleY = static_cast<float>(boxH) / 340.0f;
 
 			for (int i = 0; i < kTotalStages; i++) {
+				// 1枚ごとに6フレームずつ遅れて降りてくる計算（イージングアウト）
+				int delay = i * 6;
+				int animDuration = 28;
+				int elapsed = stageSelectAnimTimer - delay;
+				float t = static_cast<float>(elapsed) / static_cast<float>(animDuration);
+				if (t < 0.0f) t = 0.0f;
+				if (t > 1.0f) t = 1.0f;
+				float easeOut = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+
+				// 画面外上（-600）から targetBoxY（120）へ移動
+				int boxY = static_cast<int>(-600.0f + (targetBoxY - (-600.0f)) * easeOut);
+
 				bool isSelected = (i == selectedStage);
 				unsigned int boxColor = isSelected ? 0x336699DD : 0x222233BB;
 				int boxX = boxStartX + i * (boxW + boxGap);
