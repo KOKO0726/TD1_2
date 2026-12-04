@@ -254,7 +254,7 @@ static bool HitLineBox(float x1, float y1, float x2, float y2, float lineRadius,
 	return t0 <= t1;
 }
 
-static bool LandOnPlatform(const Platform* plats, int platCount, float x, float w, float prevBottom, float newBottom, float* landY) {
+static bool LandOnPlatform(const Platform * plats, int platCount, float x, float w, float prevBottom, float newBottom, float* landY) {
 	for (int i = 0; i < platCount; i++) {
 		const Platform& p = plats[i];
 		if (x + w > p.x && x < p.x + p.w && prevBottom <= p.y && newBottom >= p.y) {
@@ -267,7 +267,7 @@ static bool LandOnPlatform(const Platform* plats, int platCount, float x, float 
 
 static float Clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-static void SpawnDamagePopup(DamagePopup* popups, const Boss& boss, int damage, bool isCritical = false) {
+static void SpawnDamagePopup(DamagePopup * popups, const Boss & boss, int damage, bool isCritical = false) {
 	for (int i = 0; i < kMaxDamagePopups; i++) {
 		if (popups[i].timer <= 0) {
 			popups[i].x = boss.x + boss.w * 0.5f + static_cast<float>(rand() % 41 - 20);
@@ -280,7 +280,7 @@ static void SpawnDamagePopup(DamagePopup* popups, const Boss& boss, int damage, 
 	}
 }
 
-static void DamageBossBreak(Boss& boss, int amount, int& shake) {
+static void DamageBossBreak(Boss & boss, int amount, int& shake) {
 	if (boss.isBroken || boss.hp <= 0) return;
 
 	boss.breakGauge -= amount;
@@ -300,7 +300,7 @@ static void DamageBossBreak(Boss& boss, int amount, int& shake) {
 }
 
 static void FireEBullet(
-	EBullet* arr,
+	EBullet * arr,
 	float x, float y,
 	float vx, float vy,
 	float r,
@@ -335,7 +335,7 @@ static void FireEBullet(
 	}
 }
 
-static void FireAngle(EBullet* arr, float x, float y, float angle, float speed, float r, bool unparryable = false) {
+static void FireAngle(EBullet * arr, float x, float y, float angle, float speed, float r, bool unparryable = false) {
 	FireEBullet(arr, x, y, cosf(angle) * speed, sinf(angle) * speed, r, false, false, unparryable);
 }
 
@@ -367,7 +367,7 @@ static void CalcRayEnd(float sx, float sy, float angle, float groundY, float* ou
 }
 
 static void SpawnLaser(
-	Laser* lasers,
+	Laser * lasers,
 	float x1, float y1, float x2, float y2,
 	float width,
 	int warnTimer, int activeTimer,
@@ -396,7 +396,7 @@ static void SpawnLaser(
 	}
 }
 
-static void RefillStage3Patterns(Boss& boss) {
+static void RefillStage3Patterns(Boss & boss) {
 	int idx = 0;
 	boss.patternPool[idx++] = 0;
 	boss.patternPool[idx++] = 0;
@@ -417,7 +417,7 @@ static void RefillStage3Patterns(Boss& boss) {
 	boss.patternCount = idx;
 }
 // ステージ１のエネミーの登場用コウモリの関数
-static void SpawnIntroBats(IntroBat* bats, const Boss& boss)
+static void SpawnIntroBats(IntroBat * bats, const Boss & boss)
 {
 	float bcx = boss.x + boss.w * 0.5f;
 	float bcy = boss.y + boss.h * 0.5f;
@@ -432,7 +432,7 @@ static void SpawnIntroBats(IntroBat* bats, const Boss& boss)
 	}
 }
 
-static int PopStage3Pattern(Boss& boss) {
+static int PopStage3Pattern(Boss & boss) {
 	if (boss.patternCount <= 0) {
 		RefillStage3Patterns(boss);
 	}
@@ -443,7 +443,7 @@ static int PopStage3Pattern(Boss& boss) {
 	return chosen;
 }
 
-static void ResetGame(Player& pl, EBullet* ebullets, Laser* lasers, Boss& boss, float groundY, int stage) {
+static void ResetGame(Player & pl, EBullet * ebullets, Laser * lasers, Boss & boss, float groundY, int stage) {
 	isScreenReversex = false;
 	isScreenReversey = false;
 	isReverseAttackUsed = false;
@@ -481,8 +481,9 @@ static void ResetGame(Player& pl, EBullet* ebullets, Laser* lasers, Boss& boss, 
 	for (int i = 0; i < kMaxLasers; i++) lasers[i].active = false;
 
 	if (stage == 2) {
-		boss.w = 48.0f;
-		boss.h = 76.0f;
+		// ステージ3ボスの当たり判定：20 * 40
+		boss.w = 20.0f;
+		boss.h = 40.0f;
 	}
 	else if (stage == 0) {
 		boss.w = 64.0f;
@@ -547,7 +548,7 @@ struct TutorialState {
 	int shotTimer;
 };
 
-static void ResetTutorial(Player& pl, EBullet* ebullets, Laser* lasers, Boss& bag, TutorialState& tut, float groundY) {
+static void ResetTutorial(Player & pl, EBullet * ebullets, Laser * lasers, Boss & bag, TutorialState & tut, float groundY) {
 	ResetGame(pl, ebullets, lasers, bag, groundY, 0);
 
 	// サンドバッグ用のステータス調整
@@ -566,14 +567,14 @@ static void ResetTutorial(Player& pl, EBullet* ebullets, Laser* lasers, Boss& ba
 	tut.shotTimer = 60;
 }
 
-static void CancelAttack(Player& pl) {
+static void CancelAttack(Player & pl) {
 	pl.atkTimer = 0;
 	pl.atkStep = 0;
 	pl.atkHit = false;
 	pl.comboWindow = 0;
 }
 
-static void StartAttack(Player& pl, bool air, int step, int dir) {
+static void StartAttack(Player & pl, bool air, int step, int dir) {
 	pl.dir = dir;
 	pl.atkAir = air;
 	pl.atkStep = step;
@@ -619,7 +620,7 @@ static void StartAttack(Player& pl, bool air, int step, int dir) {
 	}
 }
 
-static void MeleeBox(const Player& pl, float* x, float* y, float* w, float* h) {
+static void MeleeBox(const Player & pl, float* x, float* y, float* w, float* h) {
 	float ov = 0.0f;
 	if (!pl.atkAir) {
 		if (pl.atkStep < 8) {
@@ -648,7 +649,7 @@ static void MeleeBox(const Player& pl, float* x, float* y, float* w, float* h) {
 	*x = (pl.dir == 1) ? pl.x + pl.w - ov : pl.x - *w + ov;
 }
 
-static void HurtPlayer(Player& pl, int hitSound) {
+static void HurtPlayer(Player & pl, int hitSound) {
 	CancelAttack(pl);
 	pl.hp--;
 	pl.invincible = 90;
@@ -676,6 +677,17 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	const int kPlayerAnimSpeed = 8;
 	int playerWalkAnimFrame = 0;
 	int playerWalkAnimTimer = 0;
+
+	// ステージ3のボススプライトシート（左右別・1コマ 128x92 × 7枚）
+	int boss3LeftSheetTexture = Novice::LoadTexture("./Resources/images/td1_2_boss3-left_Sheet.png");
+	int boss3RightSheetTexture = Novice::LoadTexture("./Resources/images/td1_2_boss3-right_Sheet.png");
+	const int kBoss3FrameWidth = 128;
+	const int kBoss3FrameHeight = 92;
+	const int kBoss3FrameCount = 7;
+	const int kBoss3FloatFrameCount = 4; // 浮遊: 1〜4コマ目（index 0〜3）を一定速度でループ
+	const int kBoss3FloatAnimSpeed = 7;
+	int boss3FloatAnimFrame = 0;
+	int boss3FloatAnimTimer = 0;
 
 	//メテオ用変数と画像
 	int meteorTexture = Novice::LoadTexture("./Resources/images/meteor.png");
@@ -832,7 +844,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	bool isStageStarting = false;
 	bool isReturningToTitle = false;
 	bool isTutorialStarting = false;
-	bool isTutorialEnding = false;  
+	bool isTutorialEnding = false;
 	int fadeAlpha = 0;
 	const int kFadeSpeed = 10;
 	int stageSelectAnimTimer = 0;
@@ -982,7 +994,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					}
 				}
 			}
-			else if (isReturningToTitle) 
+			else if (isReturningToTitle)
 			{
 				// タイトルへ戻る暗転処理
 				fadeAlpha += kFadeSpeed;
@@ -995,7 +1007,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					scene = kTitle;
 				}
 			}
-			else 
+			else
 			{
 				// 画面を徐々に暗くする
 				fadeAlpha += kFadeSpeed;
@@ -1013,6 +1025,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					}
 					currentStage = selectedStage;
 					ResetGame(player, ebullets, lasers, boss, groundY, currentStage);
+					boss3FloatAnimFrame = 0;
+					boss3FloatAnimTimer = 0;
 					for (int i = 0; i < kMaxDamagePopups; i++) popups[i].timer = 0;
 					introTimer = kIntroFrames;
 					if (currentStage == 0)
@@ -1680,12 +1694,26 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 									RefillStage3Patterns(boss);
 								}
 
+								// ダウン中でない間は、横のダッシュ中を除き常にプレイヤーのいる方向を向く
+								bool isHorizontalDash = (boss.state == 1 && boss.currentPattern == 0 && boss.subState == 2);
+								if (!boss.isBroken && !isHorizontalDash) {
+									boss.dir = (pcx >= bcx) ? 1 : -1;
+								}
+
+								// ステージ3ボスの浮遊ループアニメ更新（1〜4コマ目 = index 0〜3）
+								if (!isTimeStopped && !boss.isBroken && !boss.hidden) {
+									boss3FloatAnimTimer++;
+									if (boss3FloatAnimTimer >= kBoss3FloatAnimSpeed) {
+										boss3FloatAnimTimer = 0;
+										boss3FloatAnimFrame = (boss3FloatAnimFrame + 1) % kBoss3FloatFrameCount;
+									}
+								}
+
 								if (boss.state == 0) {
 									boss.hidden = false;
 									boss.vx = 0.0f;
 									boss.vy = 0.0f;
 									boss.y = groundY - boss.h;
-									boss.dir = (pcx > bcx) ? 1 : -1;
 									boss.timer--;
 									if (boss.timer <= 0) {
 										boss.currentPattern = PopStage3Pattern(boss);
@@ -1717,7 +1745,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 													}
 													boss.x = Clamp(spawnCx - boss.w * 0.5f, 0.0f, kScreenW - boss.w);
 													boss.y = groundY - boss.h;
-													boss.dir = (pcx > boss.x + boss.w * 0.5f) ? 1 : -1;
+													boss.dir = (pcx >= boss.x + boss.w * 0.5f) ? 1 : -1;
 													boss.hidden = false;
 													boss.flash = 8;
 													boss.subState = 1;
@@ -1749,7 +1777,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 												if (boss.subTimer >= 35) {
 													boss.x = Clamp(pcx - boss.w * 0.5f, 0.0f, kScreenW - boss.w);
 													boss.y = 70.0f;
-													boss.dir = (pcx > boss.x + boss.w * 0.5f) ? 1 : -1;
 													boss.hidden = false;
 													boss.flash = 8;
 													boss.subState = 1;
@@ -1776,7 +1803,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 											break;
 
 										case 2:
-											boss.dir = (pcx > bcx) ? 1 : -1;
 											boss.subTimer++;
 											if (boss.subTimer % 45 == 1) {
 												FireEBullet(ebullets, 10.0f, groundY - 14.0f, 7.0f, 0.0f, 12.0f, false, false, true);
@@ -1805,7 +1831,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 												float t = boss.subTimer / 20.0f;
 												boss.x = boss.startX + (boss.targetX - boss.startX) * t;
 												boss.y = boss.startY + (boss.targetY - boss.startY) * t;
-												boss.dir = (pcx > boss.x + boss.w * 0.5f) ? 1 : -1;
 												if (boss.subTimer >= 20) {
 													float curCx = boss.x + boss.w * 0.5f;
 													float curCy = boss.y + boss.h * 0.5f;
@@ -1882,7 +1907,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 												if (boss.subTimer >= 25) {
 													boss.subState = 2;
 													boss.subTimer = 0;
-													boss.dir = -1;
 												}
 											}
 											else if (boss.subState == 2) {
@@ -1897,7 +1921,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 													boss.x = 40.0f;
 													boss.subState = 3;
 													boss.subTimer = 0;
-													boss.dir = 1;
 												}
 											}
 											else if (boss.subState == 3) {
@@ -1938,7 +1961,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 												}
 											}
 											else if (boss.subState == 2) {
-												boss.dir = -1;
 												boss.subTimer++;
 												if (boss.subTimer % 28 == 1 && boss.subTimer <= 220) {
 													float curCx = boss.x + boss.w * 0.5f;
@@ -2735,7 +2757,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					}
 				}
 			}
-			}
+		}
 		//==================================================
 		//アニメーション更新
 		//==================================================
@@ -2789,12 +2811,12 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		int displayStage = (scene == kStageSelect) ? selectedStage : currentStage;
 		int displayPlatformNum = (displayStage == 2) ? 1 : kPlatformNum;
 
-		if (scene == kTutorial) 
+		if (scene == kTutorial)
 		{
 			// チュートリアル用の背景
 			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x3B341BFF, kFillModeSolid);
 		}
-		else if (scene != kTitle && displayStage == 0) 
+		else if (scene != kTitle && displayStage == 0)
 		{
 			// ステージ1の背景
 			Novice::DrawSprite(
@@ -2807,17 +2829,17 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				0xFFFFFFFF
 			);
 		}
-		else if (scene != kTitle && displayStage == 1) 
+		else if (scene != kTitle && displayStage == 1)
 		{
 			// ステージ2の背景
 			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x3B1B1BFF, kFillModeSolid);
 		}
-		else if (scene != kTitle && displayStage == 2) 
+		else if (scene != kTitle && displayStage == 2)
 		{
 			// ステージ3の背景
 			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x2B1B3BFF, kFillModeSolid);
 		}
-		else 
+		else
 		{
 			// タイトル画面などのデフォルト背景
 			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x1B1F3BFF, kFillModeSolid);
@@ -2831,7 +2853,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				// チュートリアル用の床
 				Rect(platforms[i].x, platforms[i].y, platforms[i].w, h, (i == 0) ? 0x8A7528FF : 0xD4B83CFF);
 			}
-			else if (displayStage == 0 && i == 0) 
+			else if (displayStage == 0 && i == 0)
 			{
 				Novice::DrawSprite(
 					static_cast<int>(platforms[i].x) + gShakeX,
@@ -3010,28 +3032,67 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						spriteColor
 					);
 				}
+				else if (boss.type == 2) {
+					// ステージ3ボス専用スプライト描画（左右別シート・1コマ 128x92）
+					// 待機(1)->index 0 / 浮遊(1〜4)->index 0〜3 / ダウン(5)->index 4 / 突撃横(6)->index 5 / 突撃下(7)->index 6
+					int boss3FrameIndex = 0;
+
+					if (boss.isBroken) {
+						boss3FrameIndex = 4; // ダウン(5)
+					}
+					else if (boss.state == 1 && boss.currentPattern == 1 && boss.subState == 2) {
+						boss3FrameIndex = 6; // 突撃下(7)
+					}
+					else if (boss.state == 1 && boss.currentPattern == 0 && boss.subState == 2) {
+						boss3FrameIndex = 5; // 突撃横(6)
+					}
+					else if (boss.state == 0 && fabsf((boss.y + boss.h) - groundY) < 1.0f) {
+						boss3FrameIndex = 0; // 待機(1)
+					}
+					else {
+						boss3FrameIndex = boss3FloatAnimFrame; // 浮遊(1〜4) ループ
+					}
+
+					int boss3Tex = (boss.dir == 1) ? boss3RightSheetTexture : boss3LeftSheetTexture;
+
+					// 横は当たり判定の中心に128pxを合わせ、縦は足元(boss.y + boss.h)に92pxの下端を合わせる
+					float boss3DrawX = (boss.x + boss.w * 0.5f) - kBoss3FrameWidth * 0.5f;
+					float boss3DrawY = (boss.y + boss.h) - kBoss3FrameHeight;
+
+					float rx = ReverseX(boss3DrawX, static_cast<float>(kBoss3FrameWidth));
+					float ry = isScreenReversey ? ReverseY(boss3DrawY, static_cast<float>(kBoss3FrameHeight)) : boss3DrawY;
+
+					unsigned int boss3Color = 0xFFFFFFFF;
+					if (boss.flash > 0) {
+						boss3Color = 0xFF8888FF;
+					}
+					else if (boss.isBroken) {
+						boss3Color = ((boss.breakTimer / 5) % 2 == 0) ? 0xFFCC00FF : 0x888899FF;
+					}
+
+					Novice::DrawSpriteRect(
+						static_cast<int>(rx) + gShakeX,
+						static_cast<int>(ry) + gShakeY,
+						boss3FrameIndex * kBoss3FrameWidth,
+						0,
+						kBoss3FrameWidth,
+						kBoss3FrameHeight,
+						boss3Tex,
+						1.0f / static_cast<float>(kBoss3FrameCount),
+						1.0f,
+						0.0f,
+						boss3Color
+					);
+				}
 				else {
 					Rect(boss.x, drawY, boss.w, drawH, bodyColor);
 
-					if (boss.type == 2) {
-						float eyeY = drawY + 20.0f;
-						float eyeX = (boss.dir == 1) ? boss.x + boss.w - 26.0f : boss.x + 6.0f;
-						Rect(eyeX, eyeY, 8.0f, 10.0f, 0xFFFFFFFF);
-						Rect(eyeX + 12.0f, eyeY, 8.0f, 10.0f, 0xFFFFFFFF);
-						Rect(eyeX + 2.0f, eyeY + 3.0f, 4.0f, 4.0f, 0x000000FF);
-						Rect(eyeX + 14.0f, eyeY + 3.0f, 4.0f, 4.0f, 0x000000FF);
-
-						Rect(boss.x + boss.w * 0.5f - 8.0f, drawY - 18.0f, 16.0f, 18.0f, 0xDD99FFFF);
-					}
-					else
-					{
-						float eyeY = drawY + 40.0f;
-						float eyeX = (boss.dir == 1) ? boss.x + boss.w - 70.0f : boss.x + 20.0f;
-						Rect(eyeX, eyeY, 20.0f, 20.0f, 0xFFFFFFFF);
-						Rect(eyeX + 30.0f, eyeY, 20.0f, 20.0f, 0xFFFFFFFF);
-						Rect(eyeX + 6.0f, eyeY + 6.0f, 8.0f, 8.0f, 0x000000FF);
-						Rect(eyeX + 36.0f, eyeY + 6.0f, 8.0f, 8.0f, 0x000000FF);
-					}
+					float eyeY = drawY + 40.0f;
+					float eyeX = (boss.dir == 1) ? boss.x + boss.w - 70.0f : boss.x + 20.0f;
+					Rect(eyeX, eyeY, 20.0f, 20.0f, 0xFFFFFFFF);
+					Rect(eyeX + 30.0f, eyeY, 20.0f, 20.0f, 0xFFFFFFFF);
+					Rect(eyeX + 6.0f, eyeY + 6.0f, 8.0f, 8.0f, 0x000000FF);
+					Rect(eyeX + 36.0f, eyeY + 6.0f, 8.0f, 8.0f, 0x000000FF);
 				}
 			}
 			for (int i = 0; i < kMaxIntroBats; i++)
@@ -3397,7 +3458,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				}
 			}
 		}
-		if (scene == kTutorial) 
+		if (scene == kTutorial)
 		{
 			//右上にスキップ案内を表示
 			GetFont().Printf(900, 15, "ESC : チュートリアルをSKIP");
@@ -3449,15 +3510,15 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			}
 		}
 		//ポーズ画面・操作説明の描画
-		if (isPaused) 
+		if (isPaused)
 		{
-			if (isShowInstructions) 
+			if (isShowInstructions)
 			{
 				// 操作説明画像
 				Novice::DrawSprite(0, 0, operatingInstructionsTexture, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
 				PrintfCenter(640, 675, "PRESS SPACE OR ESC TO BACK");
 			}
-			else 
+			else
 			{
 				// ポーズ画像 
 				Novice::DrawSprite(0, 0, pauseTexture, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
