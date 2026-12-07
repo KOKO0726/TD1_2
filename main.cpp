@@ -743,6 +743,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int heavySound = Novice::LoadAudio("./Resources/sound/heavySound.MP3");
 	int parrySound = Novice::LoadAudio("./Resources/sound/parrySound.MP3");
 	int hitSound = Novice::LoadAudio("./Resources/sound/hitSound.MP3");
+	int SwingaswordSound = Novice::LoadAudio("./Resources/sound/Swingasword.MP3");
+	int ParrytriggeredSound = Novice::LoadAudio("./Resources/sound/Parrytriggeredhit.MP3");
+	int dashSound = Novice::LoadAudio("./Resources/sound/dash.MP3");
 
 	int lightHandle = -1;
 	int heavyHandle = -1;
