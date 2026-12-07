@@ -730,17 +730,17 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	//ステージ2のエネミー
 	//==================================================
 
-	int stage2bossLwork = Novice::LoadTexture("./Resources/images/enemy2Lwork.png");
+	/*int stage2bossLwork = Novice::LoadTexture("./Resources/images/enemy2Lwork.png");
 	int stage2bossRwork = Novice::LoadTexture("./Resources/images/enemy2Rwork.png");
 
-	///チャージ兼リバース攻撃待機	
+	//チャージ兼リバース攻撃待機	
 	int stage2bosschange =Novice::LoadTexture("./Resources/images/enemy2change.png");
 	
 
 
-	///エネミー２リバース後
+	//エネミー２リバース後
 	int stage2bossReversedLwork = Novice::LoadTexture("./Resources/images/enemy2reversLwork.png");
-	int stage2bossReversedRwork = Novice::LoadTexture("./Resources/images/enemy2revarsRwork.png");
+	int stage2bossReversedRwork = Novice::LoadTexture("./Resources/images/enemy2revarsRwork.png");*/
 
 	//=================================================
 	// BGM
