@@ -48,17 +48,18 @@ struct Player {
 	float vx, vy;
 	float w, h;
 	bool onGround;
-	int dir; // 1:右 -1:左
+	int dir;
 	int hp;
 	int invincible;
-	int jumpCount;   // 二段ジャンプ用(使用した回数)
-	int dashTimer;   // ダッシュ残りフレーム
+	// 二段ジャンプ(使用回数)
+	int jumpCount;
+	int dashTimer;
 	int dashDir;
 	int dashCooldown;
-	int airDashLeft; // 空中ダッシュ残り回数(着地で回復)
-	int parryTimer;  // パリィ判定が出ている残りフレーム
+	int airDashLeft;
+	int parryTimer;
 	int parryCooldown;
-	int parryFlash; // パリィ成功エフェクト
+	int parryFlash;
 	// ---- 近接攻撃 ----
 	int atkTimer;     // 攻撃の残りフレーム
 	int atkStep;      // コンボの段数(地上:1〜8, 空中:1〜4)
@@ -78,9 +79,9 @@ struct EBullet {
 	float x, y, vx, vy, r;
 	bool active;
 	bool wave;
-	bool reflected; // パリィで跳ね返された弾
-	bool meteor;    // 流星群
-	bool rareMeteor; //レア流星フラグ
+	bool reflected;
+	bool meteor;
+	bool rareMeteor;
 	// ---- ステージ3用拡張 ----
 	bool unparryable;       // true: 弾2（パリィ不可）, false: 弾1（パリィ可能）
 	bool useGravity;        // 重力落下するか
@@ -171,6 +172,15 @@ struct DamagePopup {
 	int timer;
 	bool isCritical;
 };
+// 死亡時のパーティクル
+struct DeathParticle {
+	float x, y;
+	float vx, vy;
+	float size;
+	unsigned int color;
+};
+const int kMaxDeathParticles = 24;
+
 //それぞれのシーン
 enum Scene { kTitle, kStageSelect, kPlay, kTutorial, kGameOver, kVictory };
 
@@ -549,6 +559,7 @@ struct TutorialState {
 	int step;
 	bool isMsgOpen;
 	int hitCount;
+	int dodgeCount;
 	int shotTimer;
 };
 
@@ -568,6 +579,7 @@ static void ResetTutorial(Player& pl, EBullet* ebullets, Laser* lasers, Boss& ba
 	tut.step = 0;
 	tut.isMsgOpen = true;
 	tut.hitCount = 0;
+	tut.dodgeCount = 0;
 	tut.shotTimer = 60;
 }
 
@@ -752,12 +764,14 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	// BGM
 	// =================================================
 	int titleBgmSound = Novice::LoadAudio("./Resources/bgm/title.WAV");
+	int tutorialBgmSound = Novice::LoadAudio("./Resources/bgm/tutorial.MP3");
 	int stageSelectBgmSound = Novice::LoadAudio("./Resources/bgm/stageSelect.WAV");
 	int jesseBgmSound = Novice::LoadAudio("./Resources/bgm/stage1.MP3");
 
 	int jesseBgmHandle = -1;
 	int stageSelectBgmHandle = -1;
 	int titleBgmHandle = -1;
+	int tutorialBgmHandle = -1;
 	//=================================================
 	// 効果音
 	// =================================================
@@ -766,6 +780,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int heavySound = Novice::LoadAudio("./Resources/sound/heavySound.MP3");
 	int parrySound = Novice::LoadAudio("./Resources/sound/parrySound.MP3");
 	int hitSound = Novice::LoadAudio("./Resources/sound/hitSound.MP3");
+	int clearSound = Novice::LoadAudio("./Resources/sound/clear.MP3");
+	int gameOverSound = Novice::LoadAudio("./Resources/sound/gameOver.MP3");
+	int playerDeathSound = Novice::LoadAudio("./Resources/sound/playerDeath.MP3");
 	SwingaswordSound = Novice::LoadAudio("./Resources/sound/Swingasword.MP3");
 	ParrytriggeredSound = Novice::LoadAudio("./Resources/sound/Parrytriggered.MP3");
 	dashSound = Novice::LoadAudio("./Resources/sound/dash.MP3");
@@ -773,6 +790,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int lightHandle = -1;
 	int heavyHandle = -1;
 	int parryHandle = -1;
+	int clearHandle = -1;
+	int gameOverHandle = -1;
+	int playerDeathHandle = -1;
 
 	//システム
 	int confirmationSound = Novice::LoadAudio("./Resources/sound/Confirmation.MP3");
@@ -868,17 +888,25 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 	//暗転演出用の変数
 	bool isStageStarting = false;
-	bool isReturningToTitle = false;
+	bool isReturningToStageSelection = false;
 	bool isTutorialStarting = false;
 	bool isTutorialEnding = false;
 	int fadeAlpha = 0;
 	const int kFadeSpeed = 10;
 	int stageSelectAnimTimer = 0;
+	int clearBannerTimer = 0;
+	bool isVictoryTransition = false;
+
 
 	// ポーズ管理用変数
 	bool isPaused = false;
 	bool isShowInstructions = false;
 	int pauseCursor = 0;
+
+	// ゲームオーバー演出用変数
+	bool isGameOverTransition = false;
+	int gameOverTimer = 0;
+	DeathParticle deathParticles[kMaxDeathParticles] = {};
 
 	while (Novice::ProcessMessage() == 0) {
 		Novice::BeginFrame();
@@ -993,7 +1021,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			stageSelectAnimTimer++;
 
 			// 暗転中ではないとき
-			if (!isStageStarting && !isReturningToTitle) {
+			if (!isStageStarting && !isReturningToStageSelection) {
 				// 遷移直後のフェードイン
 				if (fadeAlpha > 0) {
 					fadeAlpha -= kFadeSpeed;
@@ -1017,17 +1045,17 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0)
 					{
 						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
-						isReturningToTitle = true; // すぐにkTitleへ行かず暗転開始
+						isReturningToStageSelection = true; // すぐにkTitleへ行かず暗転開始
 					}
 				}
 			}
-			else if (isReturningToTitle)
+			else if (isReturningToStageSelection)
 			{
 				// タイトルへ戻る暗転処理
 				fadeAlpha += kFadeSpeed;
 				if (fadeAlpha >= 255) {
 					fadeAlpha = 255;
-					isReturningToTitle = false;
+					isReturningToStageSelection = false;
 					if (Novice::IsPlayingAudio(stageSelectBgmHandle)) {
 						Novice::StopAudio(stageSelectBgmHandle);
 					}
@@ -1072,6 +1100,10 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					isPaused = false;
 					isShowInstructions = false;
 					pauseCursor = 0;
+					clearBannerTimer = 0;
+					isVictoryTransition = false;
+					isGameOverTransition = false;
+					gameOverTimer = 0;
 					scene = kPlay;
 				}
 			}
@@ -1085,21 +1117,93 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			shake = 0;
 			gShakeX = 0;
 			gShakeY = 0;
-			if (pressStart) {
-				//決定したときの音
-				confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
-				stageSelectAnimTimer = 0;
-				scene = kStageSelect;
+
+			if (!isReturningToStageSelection) {
+				// 画面遷移直後のフェードイン
+				if (fadeAlpha > 0) {
+					fadeAlpha -= kFadeSpeed;
+					if (fadeAlpha < 0) fadeAlpha = 0;
+				}
+				if (pressStart) {
+					// 決定したときの音
+					confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
+					isReturningToStageSelection = true; // 暗転開始
+				}
+			}
+			else {
+				// 徐々に暗くして、真っ暗になったらステージ選択へ遷移
+				fadeAlpha += kFadeSpeed;
+				if (fadeAlpha >= 255) {
+					fadeAlpha = 255;
+					isReturningToStageSelection = false;
+					//リザルト用SEが鳴っていたら止める
+					if (Novice::IsPlayingAudio(clearHandle)) Novice::StopAudio(clearHandle);
+					if (Novice::IsPlayingAudio(gameOverHandle)) Novice::StopAudio(gameOverHandle);
+					stageSelectAnimTimer = 0;
+					scene = kStageSelect;
+				}
 			}
 		}
 		else if (scene == kPlay)
 		{
-			//暗転開始中なら画面を暗くし、真っ暗になったらタイトルへ遷移
-			if (isReturningToTitle) {
+			// クリア後の暗転遷移処理
+			if (isVictoryTransition)
+			{
+				fadeAlpha += kFadeSpeed;
+				if (fadeAlpha >= 255)
+				{
+					fadeAlpha = 255;
+					isVictoryTransition = false;
+					clearBannerTimer = 0;
+					shake = 0;
+					gShakeX = 0;
+					gShakeY = 0;
+					isScreenReversex = false;
+					isScreenReversey = false;
+					isReverseAttackUsed = false;
+					//クリアSE再生
+					clearHandle = Novice::PlayAudio(clearSound, false, 1.0f);
+					scene = kVictory;
+				}
+			}
+			// 敗北後の演出＆暗転遷移処理
+			else if (isGameOverTransition) {
+				gameOverTimer++;
+				if (shake > 0) shake--;
+
+				//パーティクルを飛ばす
+				if (gameOverTimer > 15) {
+					for (int i = 0; i < kMaxDeathParticles; i++) {
+						deathParticles[i].x += deathParticles[i].vx;
+						deathParticles[i].y += deathParticles[i].vy;
+						deathParticles[i].vx *= 0.96f;
+						deathParticles[i].vy *= 0.96f;
+					}
+				}
+				if (gameOverTimer >= 50) {
+					fadeAlpha += kFadeSpeed;
+					if (fadeAlpha >= 255) {
+						fadeAlpha = 255;
+						isGameOverTransition = false;
+						gameOverTimer = 0;
+						shake = 0;
+						gShakeX = 0;
+						gShakeY = 0;
+						isScreenReversex = false;
+						isScreenReversey = false;
+						isReverseAttackUsed = false;
+						//ゲームオーバーSE再生
+						gameOverHandle = Novice::PlayAudio(gameOverSound, false, 1.0f);
+						scene = kGameOver;
+					}
+				}
+			}
+			//暗転開始中なら画面を暗くし、真っ暗になったらステージ選択へ遷移
+			else if (isReturningToStageSelection) {
 				fadeAlpha += kFadeSpeed;
 				if (fadeAlpha >= 255) {
 					fadeAlpha = 255;
-					isReturningToTitle = false;
+					isReturningToStageSelection = false;
 
 					if (Novice::IsPlayingAudio(jesseBgmHandle)) Novice::StopAudio(jesseBgmHandle);
 					if (Novice::IsPlayingAudio(batHandle)) Novice::StopAudio(batHandle);
@@ -1115,10 +1219,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					isScreenReversex = false;
 					isScreenReversey = false;
 					isReverseAttackUsed = false;
-					scene = kTitle;
+					stageSelectAnimTimer = 0;
+					scene = kStageSelect;
 				}
 			}
-			else {
+			else if (!isVictoryTransition) {
 				if (fadeAlpha > 0) {
 					fadeAlpha -= kFadeSpeed;
 					if (fadeAlpha < 0) fadeAlpha = 0;
@@ -1165,7 +1270,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						}
 						else if (pauseCursor == 2) {
 							//すぐにシーンを切り替えず暗転フラグを立てる
-							isReturningToTitle = true;
+							isReturningToStageSelection = true;
 						}
 					}
 				}
@@ -1243,7 +1348,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 						if (Novice::IsTriggerMouse(1) && player.parryCooldown == 0 && player.dashTimer == 0) {
 							// パリィ音再生
-							Novice::PlayAudio(ParrytriggeredSound, false, 0.8f);
+							Novice::PlayAudio(ParrytriggeredSound, false, 0.5f);
 							CancelAttack(player);
 							player.parryTimer = 12;
 							player.parryCooldown = 45;
@@ -1496,18 +1601,18 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 									boss.vy = 0.0f;
 								}
 							}
-							if (boss.dieTimer >= 120) {
+
+							if (boss.dieTimer >= 150 && !isVictoryTransition)
+							{
 								if (bestFrames[currentStage] == 0 || playFrames < bestFrames[currentStage]) {
 									bestFrames[currentStage] = playFrames;
 								}
-								shake = 0;
-								gShakeX = 0;
-								gShakeY = 0;
-								isScreenReversex = false;
-								isScreenReversey = false;
-								isReverseAttackUsed = false;
-								scene = kVictory;
+								isVictoryTransition = true;
 							}
+						}
+						else if (clearBannerTimer > 0)
+						{
+							// クリア演出中はボス停止
 						}
 						else if (boss.isBroken) {
 							boss.breakTimer--;
@@ -2483,6 +2588,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							if (!boss.isDying) {
 								boss.isDying = true;
 								boss.dieTimer = 0;
+								clearBannerTimer = 150;
 								boss.isBroken = false;
 								boss.repelEffectTimer = 0;
 								boss.dir = ((player.x + player.w * 0.5f) > (boss.x + boss.w * 0.5f)) ? 1 : -1;
@@ -2496,28 +2602,53 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							}
 						}
 						else {
-							if (bestFrames[currentStage] == 0 || playFrames < bestFrames[currentStage]) {
-								bestFrames[currentStage] = playFrames;
+							// ステージ2・3も余韻を作ってから暗転
+							if (clearBannerTimer == 0 && !isVictoryTransition) {
+								clearBannerTimer = 150;
+								shake = 20;
+								hitStopTimer = 12;
 							}
-							shake = 0;
-							gShakeX = 0;
-							gShakeY = 0;
-							isScreenReversex = false;
-							isScreenReversey = false;
-							isReverseAttackUsed = false;
-							scene = kVictory;
+							else if (clearBannerTimer > 0) {
+								clearBannerTimer--;
+								if (clearBannerTimer <= 0) {
+									if (bestFrames[currentStage] == 0 || playFrames < bestFrames[currentStage]) {
+										bestFrames[currentStage] = playFrames;
+									}
+									isVictoryTransition = true;
+								}
+							}
 						}
 					}
 					else if (player.hp <= 0)
 					{
 						player.hp = 0;
-						shake = 0;
-						gShakeX = 0;
-						gShakeY = 0;
-						isScreenReversex = false;
-						isScreenReversey = false;
-						isReverseAttackUsed = false;
-						scene = kGameOver;
+						if (!isGameOverTransition) {
+							isGameOverTransition = true;
+							gameOverTimer = 0;
+							shake = 22;
+							CancelAttack(player);
+
+							//死亡SE再生
+							playerDeathHandle = Novice::PlayAudio(playerDeathSound, false, 1.0f);
+
+							// BGMやループ音を止める
+							if (Novice::IsPlayingAudio(jesseBgmHandle)) Novice::StopAudio(jesseBgmHandle);
+							if (Novice::IsPlayingAudio(jesseChargeHandle)) Novice::StopAudio(jesseChargeHandle);
+
+							// プレイヤーの中心から四方八方に光の粒をセット
+							float pcx = player.x + player.w * 0.5f;
+							float pcy = player.y + player.h * 0.5f;
+							for (int i = 0; i < kMaxDeathParticles; i++) {
+								float ang = (2.0f * kPi / kMaxDeathParticles) * i + (i % 2) * 0.15f;
+								float spd = (i % 2 == 0) ? 7.5f : 4.2f;
+								deathParticles[i].x = pcx;
+								deathParticles[i].y = pcy;
+								deathParticles[i].vx = cosf(ang) * spd;
+								deathParticles[i].vy = sinf(ang) * spd;
+								deathParticles[i].size = (i % 2 == 0) ? 10.0f : 6.0f;
+								deathParticles[i].color = (i % 3 == 0) ? 0xFFFFFFFF : ((i % 3 == 1) ? 0x66EEFFFF : 0xFF6688FF);
+							}
+						}
 					}
 				}
 			}
@@ -2538,6 +2669,10 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				if (fadeAlpha >= 255) {
 					fadeAlpha = 255;
 					isTutorialEnding = false;
+					if (Novice::IsPlayingAudio(tutorialBgmHandle))
+					{
+						Novice::StopAudio(tutorialBgmHandle);
+					}
 					for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
 					tut.isMsgOpen = false;
 					stageSelectAnimTimer = 0;
@@ -2545,6 +2680,10 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				}
 			}
 			else {
+				// チュートリアルBGM再生（未再生ならループ再生）
+				if (!Novice::IsPlayingAudio(tutorialBgmHandle)) {
+					tutorialBgmHandle = Novice::PlayAudio(tutorialBgmSound, true, 0.5f);
+				}
 				// 開始時のフェードイン
 				if (fadeAlpha > 0) {
 					fadeAlpha -= kFadeSpeed;
@@ -2561,7 +2700,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				else if (tut.isMsgOpen) {
 					if (pressStart) {
 						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
-						if (tut.step == 4) {
+						if (tut.step == 5) {
 							// クリアウィンドウを閉じたら暗転開始
 							isTutorialEnding = true;
 						}
@@ -2610,8 +2749,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					}
 
 					// Step2でパリィ解禁
-					if (tut.step >= 2 && Novice::IsTriggerMouse(1) && player.parryCooldown == 0 && player.dashTimer == 0) {
-						Novice::PlayAudio(ParrytriggeredSound, false, 0.8f);
+					if (tut.step >= 3 && Novice::IsTriggerMouse(1) && player.parryCooldown == 0 && player.dashTimer == 0) {
+						Novice::PlayAudio(ParrytriggeredSound, false, 0.5f);
 						CancelAttack(player);
 						player.parryTimer = 12;
 						player.parryCooldown = 45;
@@ -2694,7 +2833,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							int dmg = boss.isBroken
 								? static_cast<int>(player.atkDmg * 1.5f)
 								: (player.atkDmg / 10);
-							if (tut.step < 3 && boss.hp - dmg <= 300)
+							if (tut.step < 4 && boss.hp - dmg <= 300)
 							{
 								dmg = (boss.hp > 300) ? (boss.hp - 300) : 0;
 							}
@@ -2724,6 +2863,27 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						}
 					}
 					else if (tut.step == 2) {
+						// ダッシュ回避ステップ
+						tut.shotTimer--;
+						if (tut.shotTimer <= 0) {
+							tut.shotTimer = 85;
+							float bcx = boss.x + boss.w * 0.5f;
+							float bcy = boss.y + boss.h * 0.5f;
+							float pcx = player.x + player.w * 0.5f;
+							float pcy = player.y + player.h * 0.5f;
+							float aim = atan2f(pcy - bcy, pcx - bcx);
+							FireAngle(ebullets, bcx, bcy, aim, 8.0f, 12.0f);
+							jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
+						}
+						if (tut.dodgeCount >= 2) {
+							for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
+							tut.step = 3;
+							tut.isMsgOpen = true;
+							tut.shotTimer = 40;
+						}
+					}
+					else if (tut.step == 3) {
+						// パリィステップ
 						tut.shotTimer--;
 						if (tut.shotTimer <= 0) {
 							tut.shotTimer = 90;
@@ -2737,15 +2897,16 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						}
 						if (boss.isBroken) {
 							for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
-							tut.step = 3;
+							tut.step = 4;
 							tut.isMsgOpen = true;
 						}
 					}
-					else if (tut.step == 3) {
+					else if (tut.step == 4)
+					{
 						boss.breakTimer = kBreakDuration;
 						if (boss.hp <= 0) {
 							boss.hp = 0;
-							tut.step = 4;
+							tut.step = 5;
 							tut.isMsgOpen = true;
 						}
 					}
@@ -2780,6 +2941,15 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							player.parryFlash = 10;
 							parryHandle = Novice::PlayAudio(parrySound, false, 0.8f);
 							shake = 6;
+						}
+						else if (player.dashTimer > 0 &&
+							HitBox(player.x, player.y, player.w, player.h, b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f)) {
+							// ダッシュ中の無敵で弾をすり抜けたら回避カウント
+							if (tut.step == 2) {
+								tut.dodgeCount++;
+								b.active = false; // 1発につき1回だけカウントするため消す
+								player.parryFlash = 8; // 回避成功が分かるように白い輪を出す
+							}
 						}
 						else if (player.invincible == 0 && player.dashTimer == 0 &&
 							HitBox(player.x, player.y, player.w, player.h, b.x - b.r, b.y - b.r, b.r * 2.0f, b.r * 2.0f)) {
@@ -3373,7 +3543,24 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				}
 			}
 
-			if (!(player.invincible > 0 && (player.invincible / 4) % 2 == 0)) {
+			// 敗北演出中はプレイヤー本体を描画せず、散乱パーティクルと赤フラッシュを出す
+			if (isGameOverTransition) {
+				if (gameOverTimer <= 15) {
+					// 最初の15フレームはダメージ赤フラッシュ
+					unsigned int redAlpha = static_cast<unsigned int>((1.0f - gameOverTimer / 15.0f) * 160.0f);
+					Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0xFF223300 | redAlpha, kFillModeSolid);
+				}
+				else {
+					// 光の粒が飛び散る描画
+					float lifeRatio = 1.0f - Clamp((gameOverTimer - 15) / 65.0f, 0.0f, 1.0f);
+					unsigned int pAlpha = static_cast<unsigned int>(lifeRatio * 255.0f);
+					for (int i = 0; i < kMaxDeathParticles; i++) {
+						unsigned int col = (deathParticles[i].color & 0xFFFFFF00) | pAlpha;
+						Circle(deathParticles[i].x, deathParticles[i].y, deathParticles[i].size * lifeRatio, col);
+					}
+				}
+			}
+			else if (!(player.invincible > 0 && (player.invincible / 4) % 2 == 0)) {
 				Novice::DrawSpriteRect(
 					static_cast<int>(rx) + gShakeX,
 					static_cast<int>(ry) + gShakeY,
@@ -3428,9 +3615,13 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				Novice::DrawBox(20 + i * 26, 42, 20, 14, 0.0f, (i < player.hp) ? 0xFF5577FF : 0x55555588, kFillModeSolid);
 			}
 			GetFont().Printf(20, 62, "TIME: %.1f", playFrames / 60.0f);
-
+			// 戦闘中の右上にポーズ案内を表示
+			if (scene == kPlay && !isPaused && clearBannerTimer == 0) {
+				const char* pauseHint = "ESC : ポーズ";
+				GetFont().Printf(kScreenW - GetFont().Width(pauseHint) - 20, 15, "%s", pauseHint);
+			}
 			// ステージ1は登場演出中はボスHPを表示しない
-			bool showBossHud = !(currentStage == 0 && introTimer > 0);
+			bool showBossHud = !(currentStage == 0 && introTimer > 0) && (clearBannerTimer == 0);
 			if (showBossHud) {
 				float hudRatio = 1.0f;
 				int slideOffsetY = 0;
@@ -3495,9 +3686,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		{
 			//右上にスキップ案内を表示
 			GetFont().Printf(900, 15, "ESC : チュートリアルをSKIP");
-			const char* goalTexts[5] = {
+			const char* goalTexts[6] =
+			{
 				"モクヒョウ: サンドバッグニ チカヅコウ (A/D)",
 				"モクヒョウ: ヒダリクリックデ 3カイ コウゲキ！",
+				"モクヒョウ: LSHIFT ダッシュデ タマヲ 2カイ カイヒ！",
 				"モクヒョウ: ミギクリックデ タマヲ パリィ！",
 				"モクヒョウ: ブレイクチュウニ タオソウ！",
 				"チュートリアル カンリョウ！"
@@ -3520,18 +3713,24 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					PrintfCenter(640, 325, "レンゾクデ クリックスルト コンボニ ナルゾ！");
 				}
 				else if (tut.step == 2) {
-					PrintfCenter(640, 235, "【ステップ3：パリィ（タマハネカエシ）】");
+					PrintfCenter(640, 235, "【ステップ3：ダッシュ カイヒ】");
+					PrintfCenter(640, 280, "LSHIFT ノ ダッシュチュウハ ムテキニ ナルゾ！");
+					PrintfCenter(640, 315, "パリィ デキナイ コウゲキヤ レーザーハ");
+					PrintfCenter(640, 350, "ダッシュデ スリヌケテ カイヒシヨウ！（2カイ）");
+				}
+				else if (tut.step == 3) {
+					PrintfCenter(640, 235, "【ステップ4：パリィ（タマハネカエシ）】");
 					PrintfCenter(640, 280, "フダンハ カタクテ ダメージガ アマリ トオラナイ！");
 					PrintfCenter(640, 315, "タマガ アタル チョクゼンニ ミギクリックデ パリィ！");
 					PrintfCenter(640, 350, "ハネカエシテ ブレイクゲージヲ ケズロウ！");
 				}
-				else if (tut.step == 3) {
-					PrintfCenter(640, 235, "【ステップ4：ブレイク チャンス！】");
+				else if (tut.step == 4) {
+					PrintfCenter(640, 235, "【ステップ5：ブレイク チャンス！】");
 					PrintfCenter(640, 280, "ゲージガ 0ニナルト テキガ ブレイク（キゼツ）スル！");
 					PrintfCenter(640, 315, "ブレイクチュウハ ボウギョガ クズレテ ダイダメージ！");
 					PrintfCenter(640, 350, "イッキニ コウゲキシテ タオシキロ！");
 				}
-				else if (tut.step == 4) {
+				else if (tut.step == 5) {
 					PrintfCenter(640, 240, "【チュートリアル クリア！】");
 					PrintfCenter(640, 290, "キホンソウサハ バッチリダ！");
 					PrintfCenter(640, 325, "ステージセレクトデ ボスニ イドモウ！");
@@ -3556,9 +3755,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				// ポーズ画像 
 				Novice::DrawSprite(0, 0, pauseTexture, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
 
-				const int itemY[3] = { 90, 300, 510 };
-				const int itemW[3] = { 620, 840, 1020 };
-				const int itemH = 175;
+				const int itemY[3] = { 85, 295, 495 };
+				const int itemW[3] = { 660, 880, 1160 };
+				const int itemH = 185;
 
 				int selX = (kScreenW - itemW[pauseCursor]) / 2;
 				int selY = itemY[pauseCursor];
@@ -3704,10 +3903,21 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			PrintfCenter(640, 270, "YOU DIED");
 			PrintfCenter(640, 390, "PRESS SPACE TO RETURN TO SELECT");
 		}
+		// ゲームクリア画面の描画
 		else if (scene == kVictory) {
-			Novice::DrawBox(400, 240, 480, 200, 0.0f, 0x000000CC, kFillModeSolid);
-			PrintfCenter(640, 270, "STAGE CLEAR!");
-			PrintfCenter(640, 390, "PRESS SPACE TO RETURN TO SELECT");
+			Novice::DrawBox(360, 180, 560, 340, 0.0f, 0x000000DD, kFillModeSolid);
+			Novice::DrawBox(360, 180, 560, 340, 0.0f, 0xFFDD44FF, kFillModeWireFrame);
+
+			const char* bossNames[3] = { "Jesse", "CRUSHER BOSS", "WIZARD BOSS" };
+			PrintfCenter(640, 215, "=== STAGE %d CLEAR! ===", currentStage + 1);
+			PrintfCenter(640, 260, "DEFEATED : %s", bossNames[currentStage]);
+
+			PrintfCenter(640, 325, "CLEAR TIME : %.2f SEC", playFrames / 60.0f);
+			PrintfCenter(640, 365, "BEST TIME  : %.2f SEC", bestFrames[currentStage] / 60.0f);
+
+			if ((frame / 25) % 2 == 0) {
+				PrintfCenter(640, 445, "PRESS SPACE TO RETURN TO SELECT");
+			}
 		}
 
 		// 暗幕の描画を
