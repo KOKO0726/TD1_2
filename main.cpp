@@ -35,6 +35,10 @@ const int kTotalStages = 3;
 const float kBreakDamageMultipliers[kTotalStages] = { 1.5f, 2.0f, 2.5f };
 // ブレイク時の行動停止フレーム数 (3秒)
 const int kBreakDuration = 360;
+// どの関数からでも使えるように音データ用の変数を上に置いておく
+int SwingaswordSound = -1;
+int ParrytriggeredSound = -1;
+int dashSound = -1;
 
 // ==================================================
 // 構造体
@@ -254,7 +258,7 @@ static bool HitLineBox(float x1, float y1, float x2, float y2, float lineRadius,
 	return t0 <= t1;
 }
 
-static bool LandOnPlatform(const Platform * plats, int platCount, float x, float w, float prevBottom, float newBottom, float* landY) {
+static bool LandOnPlatform(const Platform* plats, int platCount, float x, float w, float prevBottom, float newBottom, float* landY) {
 	for (int i = 0; i < platCount; i++) {
 		const Platform& p = plats[i];
 		if (x + w > p.x && x < p.x + p.w && prevBottom <= p.y && newBottom >= p.y) {
@@ -267,7 +271,7 @@ static bool LandOnPlatform(const Platform * plats, int platCount, float x, float
 
 static float Clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-static void SpawnDamagePopup(DamagePopup * popups, const Boss & boss, int damage, bool isCritical = false) {
+static void SpawnDamagePopup(DamagePopup* popups, const Boss& boss, int damage, bool isCritical = false) {
 	for (int i = 0; i < kMaxDamagePopups; i++) {
 		if (popups[i].timer <= 0) {
 			popups[i].x = boss.x + boss.w * 0.5f + static_cast<float>(rand() % 41 - 20);
@@ -280,7 +284,7 @@ static void SpawnDamagePopup(DamagePopup * popups, const Boss & boss, int damage
 	}
 }
 
-static void DamageBossBreak(Boss & boss, int amount, int& shake) {
+static void DamageBossBreak(Boss& boss, int amount, int& shake) {
 	if (boss.isBroken || boss.hp <= 0) return;
 
 	boss.breakGauge -= amount;
@@ -300,7 +304,7 @@ static void DamageBossBreak(Boss & boss, int amount, int& shake) {
 }
 
 static void FireEBullet(
-	EBullet * arr,
+	EBullet* arr,
 	float x, float y,
 	float vx, float vy,
 	float r,
@@ -335,7 +339,7 @@ static void FireEBullet(
 	}
 }
 
-static void FireAngle(EBullet * arr, float x, float y, float angle, float speed, float r, bool unparryable = false) {
+static void FireAngle(EBullet* arr, float x, float y, float angle, float speed, float r, bool unparryable = false) {
 	FireEBullet(arr, x, y, cosf(angle) * speed, sinf(angle) * speed, r, false, false, unparryable);
 }
 
@@ -367,7 +371,7 @@ static void CalcRayEnd(float sx, float sy, float angle, float groundY, float* ou
 }
 
 static void SpawnLaser(
-	Laser * lasers,
+	Laser* lasers,
 	float x1, float y1, float x2, float y2,
 	float width,
 	int warnTimer, int activeTimer,
@@ -396,7 +400,7 @@ static void SpawnLaser(
 	}
 }
 
-static void RefillStage3Patterns(Boss & boss) {
+static void RefillStage3Patterns(Boss& boss) {
 	int idx = 0;
 	boss.patternPool[idx++] = 0;
 	boss.patternPool[idx++] = 0;
@@ -417,7 +421,7 @@ static void RefillStage3Patterns(Boss & boss) {
 	boss.patternCount = idx;
 }
 // ステージ１のエネミーの登場用コウモリの関数
-static void SpawnIntroBats(IntroBat * bats, const Boss & boss)
+static void SpawnIntroBats(IntroBat* bats, const Boss& boss)
 {
 	float bcx = boss.x + boss.w * 0.5f;
 	float bcy = boss.y + boss.h * 0.5f;
@@ -432,7 +436,7 @@ static void SpawnIntroBats(IntroBat * bats, const Boss & boss)
 	}
 }
 
-static int PopStage3Pattern(Boss & boss) {
+static int PopStage3Pattern(Boss& boss) {
 	if (boss.patternCount <= 0) {
 		RefillStage3Patterns(boss);
 	}
@@ -443,7 +447,7 @@ static int PopStage3Pattern(Boss & boss) {
 	return chosen;
 }
 
-static void ResetGame(Player & pl, EBullet * ebullets, Laser * lasers, Boss & boss, float groundY, int stage) {
+static void ResetGame(Player& pl, EBullet* ebullets, Laser* lasers, Boss& boss, float groundY, int stage) {
 	isScreenReversex = false;
 	isScreenReversey = false;
 	isReverseAttackUsed = false;
@@ -548,7 +552,7 @@ struct TutorialState {
 	int shotTimer;
 };
 
-static void ResetTutorial(Player & pl, EBullet * ebullets, Laser * lasers, Boss & bag, TutorialState & tut, float groundY) {
+static void ResetTutorial(Player& pl, EBullet* ebullets, Laser* lasers, Boss& bag, TutorialState& tut, float groundY) {
 	ResetGame(pl, ebullets, lasers, bag, groundY, 0);
 
 	// サンドバッグ用のステータス調整
@@ -567,14 +571,16 @@ static void ResetTutorial(Player & pl, EBullet * ebullets, Laser * lasers, Boss 
 	tut.shotTimer = 60;
 }
 
-static void CancelAttack(Player & pl) {
+static void CancelAttack(Player& pl) {
 	pl.atkTimer = 0;
 	pl.atkStep = 0;
 	pl.atkHit = false;
 	pl.comboWindow = 0;
 }
 
-static void StartAttack(Player & pl, bool air, int step, int dir) {
+static void StartAttack(Player& pl, bool air, int step, int dir) {
+	// 攻撃開始時に音を鳴らす
+	Novice::PlayAudio(SwingaswordSound, false, 0.7f);
 	pl.dir = dir;
 	pl.atkAir = air;
 	pl.atkStep = step;
@@ -620,7 +626,7 @@ static void StartAttack(Player & pl, bool air, int step, int dir) {
 	}
 }
 
-static void MeleeBox(const Player & pl, float* x, float* y, float* w, float* h) {
+static void MeleeBox(const Player& pl, float* x, float* y, float* w, float* h) {
 	float ov = 0.0f;
 	if (!pl.atkAir) {
 		if (pl.atkStep < 8) {
@@ -649,7 +655,7 @@ static void MeleeBox(const Player & pl, float* x, float* y, float* w, float* h) 
 	*x = (pl.dir == 1) ? pl.x + pl.w - ov : pl.x - *w + ov;
 }
 
-static void HurtPlayer(Player & pl, int hitSound) {
+static void HurtPlayer(Player& pl, int hitSound) {
 	CancelAttack(pl);
 	pl.hp--;
 	pl.invincible = 90;
@@ -729,19 +735,19 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	//==================================================
 	//ステージ2のエネミー
 	//==================================================
-
+	/*
 	int stage2bossLwork = Novice::LoadTexture("./Resources/images/enemy2Lwork.png");
 	int stage2bossRwork = Novice::LoadTexture("./Resources/images/enemy2Rwork.png");
 
-	///チャージ兼リバース攻撃待機	
+	///チャージ兼リバース攻撃待機
 	int stage2bosschange =Novice::LoadTexture("./Resources/images/enemy2change.png");
-	
+
 
 
 	///エネミー２リバース後
 	int stage2bossReversedLwork = Novice::LoadTexture("./Resources/images/enemy2reversLwork.png");
 	int stage2bossReversedRwork = Novice::LoadTexture("./Resources/images/enemy2revarsRwork.png");
-
+	*/
 	//=================================================
 	// BGM
 	// =================================================
@@ -760,9 +766,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int heavySound = Novice::LoadAudio("./Resources/sound/heavySound.MP3");
 	int parrySound = Novice::LoadAudio("./Resources/sound/parrySound.MP3");
 	int hitSound = Novice::LoadAudio("./Resources/sound/hitSound.MP3");
-	//int SwingaswordSound = Novice::LoadAudio("./Resources/sound/Swingasword.MP3");
-	//int ParrytriggeredSound = Novice::LoadAudio("./Resources/sound/Parrytriggeredhit.MP3");
-	//int dashSound = Novice::LoadAudio("./Resources/sound/dash.MP3");
+	SwingaswordSound = Novice::LoadAudio("./Resources/sound/Swingasword.MP3");
+	ParrytriggeredSound = Novice::LoadAudio("./Resources/sound/Parrytriggered.MP3");
+	dashSound = Novice::LoadAudio("./Resources/sound/dash.MP3");
 
 	int lightHandle = -1;
 	int heavyHandle = -1;
@@ -1008,7 +1014,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
 						isStageStarting = true; // すぐにkPlayへ行かず、暗転フラグを立てる
 					}
-					if (preKeys[DIK_BACKSPACE] == 0 && keys[DIK_BACKSPACE] != 0) {
+					if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0)
+					{
 						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
 						isReturningToTitle = true; // すぐにkTitleへ行かず暗転開始
 					}
@@ -1221,6 +1228,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 						bool dashTrigger = (preKeys[DIK_LSHIFT] == 0 && keys[DIK_LSHIFT] != 0);
 						if (dashTrigger && player.dashTimer == 0 && player.dashCooldown == 0 && player.parryTimer == 0 && (player.onGround || player.airDashLeft > 0)) {
+							// ダッシュ音再生
+							Novice::PlayAudio(dashSound, false, 0.8f);
 							CancelAttack(player);
 							player.dashTimer = 10;
 							player.dashCooldown = 35;
@@ -1233,6 +1242,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						}
 
 						if (Novice::IsTriggerMouse(1) && player.parryCooldown == 0 && player.dashTimer == 0) {
+							// パリィ音再生
+							Novice::PlayAudio(ParrytriggeredSound, false, 0.8f);
 							CancelAttack(player);
 							player.parryTimer = 12;
 							player.parryCooldown = 45;
@@ -2590,6 +2601,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 					bool dashTrigger = (preKeys[DIK_LSHIFT] == 0 && keys[DIK_LSHIFT] != 0);
 					if (dashTrigger && player.dashTimer == 0 && player.dashCooldown == 0 && player.parryTimer == 0 && (player.onGround || player.airDashLeft > 0)) {
+						Novice::PlayAudio(dashSound, false, 0.8f);
 						CancelAttack(player);
 						player.dashTimer = 10;
 						player.dashCooldown = 35;
@@ -2599,6 +2611,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 					// Step2でパリィ解禁
 					if (tut.step >= 2 && Novice::IsTriggerMouse(1) && player.parryCooldown == 0 && player.dashTimer == 0) {
+						Novice::PlayAudio(ParrytriggeredSound, false, 0.8f);
 						CancelAttack(player);
 						player.parryTimer = 12;
 						player.parryCooldown = 45;
@@ -3140,7 +3153,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					PrintfCenter(static_cast<int>(boss.x + boss.w * 0.5f), static_cast<int>(drawY - 55.0f), "BREAK!!");
 				}
 				else {
-					PrintfCenter(static_cast<int>(boss.x + boss.w * 0.5f), static_cast<int>(drawY - 55.0f), "BREAK!! (1.5x DMG)");
+					PrintfCenter(static_cast<int>(boss.x + boss.w * 0.5f), static_cast<int>(drawY - 55.0f), "BREAK!!");
 				}
 			}
 			else if (boss.type == 0 && boss.repelEffectTimer > 0)
@@ -3683,6 +3696,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					PrintfCenter(centerX, boxY + static_cast<int>(310 * scaleY), "^^ SELECT");
 				}
 			}
+			// 画面下部に戻る案内を表示
+			PrintfCenter(640, 670, "A / D : センタク    SPACE : ケッテイ    ESC : タイトルヘモドル");
 		}
 		else if (scene == kGameOver) {
 			Novice::DrawBox(400, 240, 480, 200, 0.0f, 0x000000CC, kFillModeSolid);
