@@ -3777,7 +3777,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				Novice::DrawBox(440, 58 + slideOffsetY, 400, 10, 0.0f, 0xCCCCCC00 | hudAlpha, kFillModeWireFrame);
 			}
 
-			if (boss.type == 0 && boss.isDying) {
+			if (boss.type == 0 && boss.isDying)
+			{
 				float bcx = boss.x + boss.w * 0.5f;
 				float bcy = boss.y + boss.h * 0.5f;
 
