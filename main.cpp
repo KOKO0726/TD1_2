@@ -731,7 +731,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int punchingBagTexture = Novice::LoadTexture("./Resources/images/punchingBag.png");
 	//ポーズ用のリソース
 	int pauseTexture = Novice::LoadTexture("./Resources/images/pause.png");
+	int pause2Texture = Novice::LoadTexture("./Resources/images/pause2.png");
 	int operatingInstructionsTexture = Novice::LoadTexture("./Resources/images/operatingInstructions.png");
+	int operatingInstructionscontrollerTexture = Novice::LoadTexture("./Resources/images/operatingInstructionscontroller.png");
 	//==================================================
 	//ステージ１のエネミー
 	//==================================================
@@ -914,8 +916,10 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 	// ポーズ管理用変数
 	bool isPaused = false;
-	bool isShowInstructions = false;
-	int pauseCursor = 0;
+	int pauseMenuState = 0;
+	int pauseCursor = 0;   
+	int pause2Cursor = 0;
+	int instructionDevice = 0; 
 
 	// ゲームオーバー演出用変数
 	bool isGameOverTransition = false;
@@ -928,11 +932,41 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		memcpy(preKeys, keys, 256);
 		Novice::GetHitKeyStateAll(keys);
 
+		// ==================================================
+		// Xboxコントローラー入力取得（0番コントローラー）
+		// ==================================================
+		int padLx = 0, padLy = 0;
+		Novice::GetAnalogInputLeft(0, &padLx, &padLy);
+		const int kDeadZone = 8000; // スティックの遊び（デッドゾーン）
+
+		bool padLeftHeld = (padLx < -kDeadZone) || Novice::IsPressButton(0, kPadButton2);
+		bool padRightHeld = (padLx > kDeadZone) || Novice::IsPressButton(0, kPadButton3);
+
+		// トリガー判定用（スティック倒しっぱなしでの連続移動防止）
+		static bool prePadLeft = false, prePadRight = false;
+		bool padLeftTrig = padLeftHeld && !prePadLeft;
+		bool padRightTrig = padRightHeld && !prePadRight;
+		prePadLeft = padLeftHeld;
+		prePadRight = padRightHeld;
+
+		bool padUpTrig = Novice::IsTriggerButton(0, kPadButton0) || (padLy < -16000);
+		bool padDownTrig = Novice::IsTriggerButton(0, kPadButton1) || (padLy > 16000);
+
+		bool padJumpTrig = Novice::IsTriggerButton(0, kPadButton10); // Aボタン
+		bool padJumpHeld = Novice::IsPressButton(0, kPadButton10);   // Aボタン長押し
+		bool padAtkTrig = Novice::IsTriggerButton(0, kPadButton12); // Xボタン
+		bool padDashTrig = Novice::IsTriggerButton(0, kPadButton11); // Bボタン
+		bool padParryTrig = Novice::IsTriggerButton(0, kPadButton8) || Novice::IsTriggerButton(0, kPadButton9); // LB / RB
+		bool padPauseTrig = Novice::IsTriggerButton(0, kPadButton4);  // STARTボタン
+		bool padBackTrig = Novice::IsTriggerButton(0, kPadButton5) || Novice::IsTriggerButton(0, kPadButton11); // BACK / Bボタン
+
 		frame++;
 
 		int activePlatformNum = (currentStage == 2) ? 1 : kPlatformNum;
 
-		bool pressStart = (preKeys[DIK_SPACE] == 0 && keys[DIK_SPACE] != 0) || (preKeys[DIK_RETURN] == 0 && keys[DIK_RETURN] != 0);
+		bool pressStart = (preKeys[DIK_SPACE] == 0 && keys[DIK_SPACE] != 0) ||
+			(preKeys[DIK_RETURN] == 0 && keys[DIK_RETURN] != 0) ||
+			padJumpTrig;
 		if (scene == kTitle) {
 			// タイトル画面のフェードイン（暗転中以外）
 			if (!isTutorialStarting && fadeAlpha > 0) {
@@ -1014,7 +1048,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					gShakeX = 0;
 					gShakeY = 0;
 					isPaused = false;
-					isShowInstructions = false;
 					isTutorialEnding = false;
 					for (int i = 0; i < kMaxIntroBats; i++) introBats[i].active = false;
 
@@ -1044,11 +1077,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 				// 降りてくる演出が終わってから操作受付（約0.5秒後）
 				if (stageSelectAnimTimer >= 30) {
-					if ((preKeys[DIK_A] == 0 && keys[DIK_A] != 0) || (preKeys[DIK_LEFT] == 0 && keys[DIK_LEFT] != 0)) {
+					if ((preKeys[DIK_A] == 0 && keys[DIK_A] != 0) || (preKeys[DIK_LEFT] == 0 && keys[DIK_LEFT] != 0) || padLeftTrig) {
 						selectedStage = (selectedStage - 1 + kTotalStages) % kTotalStages;
 						cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
 					}
-					if ((preKeys[DIK_D] == 0 && keys[DIK_D] != 0) || (preKeys[DIK_RIGHT] == 0 && keys[DIK_RIGHT] != 0)) {
+					if ((preKeys[DIK_D] == 0 && keys[DIK_D] != 0) || (preKeys[DIK_RIGHT] == 0 && keys[DIK_RIGHT] != 0) || padRightTrig) {
 						selectedStage = (selectedStage + 1) % kTotalStages;
 						cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
 					}
@@ -1056,10 +1089,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
 						isStageStarting = true; // すぐにkPlayへ行かず、暗転フラグを立てる
 					}
-					if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0)
-					{
+					if ((preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) || padBackTrig) {
 						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
-						isReturningToStageSelection = true; // すぐにkTitleへ行かず暗転開始
+						isReturningToStageSelection = true;
 					}
 				}
 			}
@@ -1112,7 +1144,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					gShakeX = 0;
 					gShakeY = 0;
 					isPaused = false;
-					isShowInstructions = false;
 					pauseCursor = 0;
 					clearBannerTimer = 0;
 					isVictoryTransition = false;
@@ -1224,7 +1255,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					if (Novice::IsPlayingAudio(jesseChargeHandle)) Novice::StopAudio(jesseChargeHandle);
 
 					isPaused = false;
-					isShowInstructions = false;
 					isStageStarting = false;
 					shake = 0;
 					gShakeX = 0;
@@ -1244,46 +1274,80 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				}
 
 				// ポーズ画面の開閉と操作
-				if (isShowInstructions) {
-					// 操作説明表示中
+				if (isPaused && pauseMenuState == 2) {
+					// 操作説明画像表示中（A / SPACE / ESC / B / BACKSPACE で pause2 に戻る）
 					if ((preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) ||
 						(preKeys[DIK_BACKSPACE] == 0 && keys[DIK_BACKSPACE] != 0) ||
+						padBackTrig ||
 						pressStart) {
 						cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
-						isShowInstructions = false;
+						pauseMenuState = 1;
 					}
 				}
-				else if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) {
+				else if (isPaused && pauseMenuState == 1) {
+					// デバイス選択中（pause2.png：0=コントローラー, 1=キーボード, 2=キャンセル）
+					if ((preKeys[DIK_W] == 0 && keys[DIK_W] != 0) || (preKeys[DIK_UP] == 0 && keys[DIK_UP] != 0) || padUpTrig) {
+						pause2Cursor = (pause2Cursor - 1 + 3) % 3;
+						cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
+					}
+					if ((preKeys[DIK_S] == 0 && keys[DIK_S] != 0) || (preKeys[DIK_DOWN] == 0 && keys[DIK_DOWN] != 0) || padDownTrig) {
+						pause2Cursor = (pause2Cursor + 1) % 3;
+						cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
+					}
+					if ((preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) || padBackTrig) {
+						cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
+						pauseMenuState = 0;
+					}
+					else if (pressStart) {
+						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
+						if (pause2Cursor == 0) {
+							// コントローラー操作説明へ
+							instructionDevice = 0;
+							pauseMenuState = 2;
+						}
+						else if (pause2Cursor == 1) {
+							// キーボード操作説明へ
+							instructionDevice = 1;
+							pauseMenuState = 2;
+						}
+						else if (pause2Cursor == 2) {
+							// キャンセル（最初のポーズ画面へ戻る）
+							pauseMenuState = 0;
+						}
+					}
+				}
+				else if ((preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) || padPauseTrig) {
 					cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
 					isPaused = !isPaused;
+					pauseMenuState = 0;
 					pauseCursor = 0;
+					pause2Cursor = 0;
 				}
-				else if (isPaused)
+				else if (isPaused && pauseMenuState == 0)
 				{
-					// 上移動
-					if ((preKeys[DIK_W] == 0 && keys[DIK_W] != 0) || (preKeys[DIK_UP] == 0 && keys[DIK_UP] != 0)) {
+					// メインポーズ画面（pause.png）
+					if ((preKeys[DIK_W] == 0 && keys[DIK_W] != 0) || (preKeys[DIK_UP] == 0 && keys[DIK_UP] != 0) || padUpTrig) {
 						pauseCursor = (pauseCursor - 1 + 3) % 3;
 						cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
 					}
-					// 下移動
-					if ((preKeys[DIK_S] == 0 && keys[DIK_S] != 0) || (preKeys[DIK_DOWN] == 0 && keys[DIK_DOWN] != 0)) {
+					if ((preKeys[DIK_S] == 0 && keys[DIK_S] != 0) || (preKeys[DIK_DOWN] == 0 && keys[DIK_DOWN] != 0) || padDownTrig) {
 						pauseCursor = (pauseCursor + 1) % 3;
 						cursorMovementHandle = Novice::PlayAudio(cursorMovementSound, false, 0.8f);
 					}
 
-					// 決定
 					if (pressStart) {
 						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
 						if (pauseCursor == 0) {
-							// キャンセル
+							// ゲームに戻る
 							isPaused = false;
 						}
 						else if (pauseCursor == 1) {
-							// ソウサセツメイ表示
-							isShowInstructions = true;
+							// ソウサセツメイ → デバイス選択（pause2.png）へ
+							pause2Cursor = 0;
+							pauseMenuState = 1;
 						}
 						else if (pauseCursor == 2) {
-							//すぐにシーンを切り替えず暗転フラグを立てる
+							// ステージ選択へ戻る
 							isReturningToStageSelection = true;
 						}
 					}
@@ -1298,7 +1362,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					if (!isTimeStopped)
 					{
 						player.vx = 0.0f;
-						if (keys[DIK_A])
+						if (keys[DIK_A] || padLeftHeld)
 						{
 							player.vx = -kMoveSpeed;
 							player.dir = -1;
@@ -1308,7 +1372,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 								player.dir = 1;
 							}
 						}
-						if (keys[DIK_D])
+						if (keys[DIK_D] || padRightHeld)
 						{
 							player.vx = kMoveSpeed;
 							player.dir = 1;
@@ -1319,8 +1383,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							}
 						}
 
-						bool jumpTrigger = (preKeys[DIK_W] == 0 && keys[DIK_W] != 0) || (preKeys[DIK_SPACE] == 0 && keys[DIK_SPACE] != 0);
-						bool jumpHeld = keys[DIK_W] != 0 || keys[DIK_SPACE] != 0;
+						bool jumpTrigger = (preKeys[DIK_W] == 0 && keys[DIK_W] != 0) || (preKeys[DIK_SPACE] == 0 && keys[DIK_SPACE] != 0) || padJumpTrig;
+						bool jumpHeld = (keys[DIK_W] != 0) || (keys[DIK_SPACE] != 0) || padJumpHeld;
 
 						if (player.dashCooldown > 0) player.dashCooldown--;
 						if (player.parryCooldown > 0) player.parryCooldown--;
@@ -1349,7 +1413,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							player.vy += 1.2f;
 						}
 
-						bool dashTrigger = (preKeys[DIK_LSHIFT] == 0 && keys[DIK_LSHIFT] != 0);
+						// ダッシュ
+						bool dashTrigger = (preKeys[DIK_LSHIFT] == 0 && keys[DIK_LSHIFT] != 0) || padDashTrig;
 						if (dashTrigger && player.dashTimer == 0 && player.dashCooldown == 0 && player.parryTimer == 0 && (player.onGround || player.airDashLeft > 0)) {
 							// ダッシュ音再生
 							Novice::PlayAudio(dashSound, false, 0.8f);
@@ -1357,14 +1422,14 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							player.dashTimer = 10;
 							player.dashCooldown = 35;
 							int d = player.dir;
-							if (keys[DIK_A]) d = isScreenReversex ? 1 : -1;
-							if (keys[DIK_D]) d = isScreenReversex ? -1 : 1;
+							if (keys[DIK_A] || padLeftHeld)  d = isScreenReversex ? 1 : -1;
+							if (keys[DIK_D] || padRightHeld) d = isScreenReversex ? -1 : 1;
 							player.dashDir = d;
 							player.dir = d;
 							if (!player.onGround) player.airDashLeft--;
 						}
 
-						if (Novice::IsTriggerMouse(1) && player.parryCooldown == 0 && player.dashTimer == 0) {
+						if ((Novice::IsTriggerMouse(1) || padParryTrig) && player.parryCooldown == 0 && player.dashTimer == 0) {
 							// パリィ音再生
 							Novice::PlayAudio(ParrytriggeredSound, false, 0.5f);
 							CancelAttack(player);
@@ -1372,15 +1437,16 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							player.parryCooldown = 45;
 						}
 
-						if (Novice::IsTriggerMouse(0) && player.dashTimer == 0 && player.parryTimer == 0 && !boss.isDying) {
+						// 近接攻撃
+						if ((Novice::IsTriggerMouse(0) || padAtkTrig) && player.dashTimer == 0 && player.parryTimer == 0 && !boss.isDying) {
 							int adir = player.dir;
-							if (keys[DIK_A]) {
+							if (keys[DIK_A] || padLeftHeld) {
 								adir = -1;
 							}
 							if (isScreenReversex) {
 								adir *= -1;
 							}
-							else if (keys[DIK_D]) {
+							else if (keys[DIK_D] || padRightHeld) {
 								adir = 1;
 							}
 							if (isScreenReversex) {
@@ -2766,8 +2832,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					if (fadeAlpha < 0) fadeAlpha = 0;
 				}
 
-				// ESCキーでチュートリアルをスキップして暗転開始
-				if (preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0)
+				// ESC または STARTボタンでチュートリアルをスキップ
+				if ((preKeys[DIK_ESCAPE] == 0 && keys[DIK_ESCAPE] != 0) || padPauseTrig)
 				{
 					confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
 					isTutorialEnding = true;
@@ -2777,7 +2843,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					if (pressStart) {
 						confirmationHandle = Novice::PlayAudio(confirmationSound, false, 1.0f);
 						if (tut.step == 5) {
-							// クリアウィンドウを閉じたら暗転開始
 							isTutorialEnding = true;
 						}
 						else {
@@ -2788,11 +2853,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				else {
 					// プレイヤー移動・ジャンプ・ダッシュ・攻撃・パリィ
 					player.vx = 0.0f;
-					if (keys[DIK_A]) { player.vx = -kMoveSpeed; player.dir = -1; }
-					if (keys[DIK_D]) { player.vx = kMoveSpeed; player.dir = 1; }
+					if (keys[DIK_A] || padLeftHeld) { player.vx = -kMoveSpeed; player.dir = -1; }
+					if (keys[DIK_D] || padRightHeld) { player.vx = kMoveSpeed; player.dir = 1; }
 
-					bool jumpTrigger = (preKeys[DIK_W] == 0 && keys[DIK_W] != 0) || (preKeys[DIK_SPACE] == 0 && keys[DIK_SPACE] != 0);
-					bool jumpHeld = keys[DIK_W] != 0 || keys[DIK_SPACE] != 0;
+					bool jumpTrigger = (preKeys[DIK_W] == 0 && keys[DIK_W] != 0) || (preKeys[DIK_SPACE] == 0 && keys[DIK_SPACE] != 0) || padJumpTrig;
+					bool jumpHeld = (keys[DIK_W] != 0) || (keys[DIK_SPACE] != 0) || padJumpHeld;
 
 					if (player.dashCooldown > 0) player.dashCooldown--;
 					if (player.parryCooldown > 0) player.parryCooldown--;
@@ -2805,20 +2870,18 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							player.vy = kJumpPower;
 							player.onGround = false;
 							player.jumpCount = 1;
-							//1段目ジャンプ効果音再生
 							jumpHandle = Novice::PlayAudio(jumpSound, false, 0.5f);
 						}
 						else if (player.jumpCount < 2) {
 							CancelAttack(player);
 							player.vy = kJumpPower * 0.9f;
 							player.jumpCount = 2;
-							//2段目ジャンプ効果音再生
 							jumpHandle = Novice::PlayAudio(jumpSound, false, 0.5f);
 						}
 					}
 					if (!player.onGround && player.vy < 0.0f && !jumpHeld) player.vy += 1.2f;
 
-					bool dashTrigger = (preKeys[DIK_LSHIFT] == 0 && keys[DIK_LSHIFT] != 0);
+					bool dashTrigger = (preKeys[DIK_LSHIFT] == 0 && keys[DIK_LSHIFT] != 0) || padDashTrig;
 					if (dashTrigger && player.dashTimer == 0 && player.dashCooldown == 0 && player.parryTimer == 0 && (player.onGround || player.airDashLeft > 0)) {
 						Novice::PlayAudio(dashSound, false, 0.8f);
 						CancelAttack(player);
@@ -2828,8 +2891,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						if (!player.onGround) player.airDashLeft--;
 					}
 
-					// Step2でパリィ解禁
-					if (tut.step >= 3 && Novice::IsTriggerMouse(1) && player.parryCooldown == 0 && player.dashTimer == 0) {
+					// Step3でパリィ解禁
+					if (tut.step >= 3 && (Novice::IsTriggerMouse(1) || padParryTrig) && player.parryCooldown == 0 && player.dashTimer == 0) {
 						Novice::PlayAudio(ParrytriggeredSound, false, 0.5f);
 						CancelAttack(player);
 						player.parryTimer = 12;
@@ -2837,10 +2900,10 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					}
 
 					// Step1以降で近接攻撃解禁
-					if (tut.step >= 1 && Novice::IsTriggerMouse(0) && player.dashTimer == 0 && player.parryTimer == 0) {
+					if (tut.step >= 1 && (Novice::IsTriggerMouse(0) || padAtkTrig) && player.dashTimer == 0 && player.parryTimer == 0) {
 						int adir = (boss.x + boss.w * 0.5f > player.x + player.w * 0.5f) ? 1 : -1;
-						if (keys[DIK_A]) adir = -1;
-						if (keys[DIK_D]) adir = 1;
+						if (keys[DIK_A] || padLeftHeld) adir = -1;
+						if (keys[DIK_D] || padRightHeld) adir = 1;
 
 						bool canNext = player.atkHit && player.atkStep > 0 &&
 							((!player.atkAir && player.atkStep < 8) || (player.atkAir && player.atkStep < 4)) &&
@@ -3733,7 +3796,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			GetFont().Printf(22, 81, "TIME: %.1f", playFrames / 60.0f);
 			// 戦闘中の右上にポーズ案内を表示
 			if (scene == kPlay && !isPaused && clearBannerTimer == 0) {
-				const char* pauseHint = "ESC : ポーズ";
+				const char* pauseHint = "START / ESC : ポーズ";
 				GetFont().Printf(kScreenW - GetFont().Width(pauseHint) - 20, 15, "%s", pauseHint);
 			}
 
@@ -3802,14 +3865,16 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		}
 		if (scene == kTutorial)
 		{
-			//右上にスキップ案内を表示
-			GetFont().Printf(900, 15, "ESC : チュートリアルをSKIP");
+			// 右上にスキップ案内を表示
+			const char* skipHint = "ESC / START : チュートリアルをSKIP";
+			GetFont().Printf(kScreenW - GetFont().Width(skipHint) - 20, 15, "%s", skipHint);
+
 			const char* goalTexts[6] =
 			{
-				"モクヒョウ: サンドバッグニ チカヅコウ (A/D)",
-				"モクヒョウ: ヒダリクリックデ 3カイ コウゲキ！",
-				"モクヒョウ: LSHIFT ダッシュデ タマヲ 2カイ カイヒ！",
-				"モクヒョウ: ミギクリックデ タマヲ パリィ！",
+				"モクヒョウ: サンドバッグニ チカヅコウ (Lスティック / A・D)",
+				"モクヒョウ: Xボタン / ヒダリクリックデ 3カイ コウゲキ！",
+				"モクヒョウ: Bボタン / LSHIFT ダッシュデ タマヲ 2カイ カイヒ！",
+				"モクヒョウ: LB・RB / ミギクリックデ タマヲ パリィ！",
 				"モクヒョウ: ブレイクチュウニ タオソウ！",
 				"チュートリアル カンリョウ！"
 			};
@@ -3822,24 +3887,24 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 				if (tut.step == 0) {
 					PrintfCenter(640, 240, "【ステップ1：イドウト ジャンプ】");
-					PrintfCenter(640, 290, "A / D キーデ サユウニ イドウデキルゾ！");
-					PrintfCenter(640, 325, "SPACE デ ジャンプ、LSHIFT デ ダッシュダ！");
+					PrintfCenter(640, 290, "Lスティック (A / Dキー) デ サユウニ イドウデキルゾ！");
+					PrintfCenter(640, 325, "Aボタン (SPACE) デ ジャンプ、Bボタン (LSHIFT) デ ダッシュダ！");
 				}
 				else if (tut.step == 1) {
 					PrintfCenter(640, 240, "【ステップ2：キンセツ コンボ】");
-					PrintfCenter(640, 290, "マウス ヒダリクリックデ ケンヲ フル！");
-					PrintfCenter(640, 325, "レンゾクデ クリックスルト コンボニ ナルゾ！");
+					PrintfCenter(640, 290, "Xボタン (ヒダリクリック) デ ケンヲ フル！");
+					PrintfCenter(640, 325, "レンゾクデ オスト コンボニ ナルゾ！");
 				}
 				else if (tut.step == 2) {
 					PrintfCenter(640, 235, "【ステップ3：ダッシュ カイヒ】");
-					PrintfCenter(640, 280, "LSHIFT ノ ダッシュチュウハ ムテキニ ナルゾ！");
+					PrintfCenter(640, 280, "Bボタン (LSHIFT) ノ ダッシュチュウハ ムテキニ ナルゾ！");
 					PrintfCenter(640, 315, "パリィ デキナイ コウゲキヤ レーザーハ");
 					PrintfCenter(640, 350, "ダッシュデ スリヌケテ カイヒシヨウ！（2カイ）");
 				}
 				else if (tut.step == 3) {
 					PrintfCenter(640, 235, "【ステップ4：パリィ（タマハネカエシ）】");
 					PrintfCenter(640, 280, "フダンハ カタクテ ダメージガ アマリ トオラナイ！");
-					PrintfCenter(640, 315, "タマガ アタル チョクゼンニ ミギクリックデ パリィ！");
+					PrintfCenter(640, 315, "タマガ アタル チョクゼンニ LB・RB (ミギクリック) デ パリィ！");
 					PrintfCenter(640, 350, "ハネカエシテ ブレイクゲージヲ ケズロウ！");
 				}
 				else if (tut.step == 4) {
@@ -3855,22 +3920,41 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				}
 
 				if ((frame / 25) % 2 == 0) {
-					PrintfCenter(640, 405, "PRESS SPACE TO CONTINUE");
+					PrintfCenter(640, 405, "PRESS A OR SPACE TO CONTINUE");
 				}
 			}
 		}
 		//ポーズ画面・操作説明の描画
 		if (isPaused)
 		{
-			if (isShowInstructions)
+			if (pauseMenuState == 2)
 			{
-				// 操作説明画像
-				Novice::DrawSprite(0, 0, operatingInstructionsTexture, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
-				PrintfCenter(640, 675, "PRESS SPACE OR ESC TO BACK");
+				// 選択したデバイスの操作説明画像を表示
+				int instTex = (instructionDevice == 0) ? operatingInstructionscontrollerTexture : operatingInstructionsTexture;
+				Novice::DrawSprite(0, 0, instTex, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
+				PrintfCenter(640, 675, "PRESS A / SPACE / ESC TO BACK");
+			}
+			else if (pauseMenuState == 1)
+			{
+				// ポーズ2画像（コントローラー / キーボード / キャンセル）
+				Novice::DrawSprite(0, 0, pause2Texture, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
+
+				// pause2.png の各文字位置に合わせた選択枠
+				const int itemX[3] = { 275, 270, 275 };
+				const int itemY[3] = { 25, 265, 480 };
+				const int itemW[3] = { 800, 755, 625 };
+				const int itemH[3] = { 185, 185, 185 };
+
+				int selX = itemX[pause2Cursor];
+				int selY = itemY[pause2Cursor];
+
+				Novice::DrawBox(selX, selY, itemW[pause2Cursor], itemH[pause2Cursor], 0.0f, 0xFFDD00FF, kFillModeWireFrame);
+				Novice::DrawBox(selX - 2, selY - 2, itemW[pause2Cursor] + 4, itemH[pause2Cursor] + 4, 0.0f, 0xFFDD00FF, kFillModeWireFrame);
+				GetFont().Printf(selX - 45, selY + itemH[pause2Cursor] / 2 - 12, ">>");
 			}
 			else
 			{
-				// ポーズ画像 
+				// ポーズ画像
 				Novice::DrawSprite(0, 0, pauseTexture, 1.0f, 1.0f, 0.0f, 0xFFFFFFFF);
 
 				const int itemY[3] = { 85, 295, 495 };
@@ -3914,7 +3998,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			PrintfCenter(640, 150, "=== BOSS BATTLE ===");
 			if ((frame / 30) % 2 == 0)
 			{
-				PrintfCenter(640, 360, "PRESS SPACE TO START");
+				PrintfCenter(640, 360, "PRESS A OR SPACE TO START");
 			}
 		}
 
@@ -4014,12 +4098,12 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				}
 			}
 			// 画面下部に戻る案内を表示
-			PrintfCenter(640, 670, "A / D : センタク    SPACE : ケッテイ    ESC : タイトルヘモドル");
+			PrintfCenter(640, 670, "Lスティック / A・D : センタク    A / SPACE : ケッテイ    B / ESC : タイトルニモドル");
 		}
 		else if (scene == kGameOver) {
 			Novice::DrawBox(400, 240, 480, 200, 0.0f, 0x000000CC, kFillModeSolid);
 			PrintfCenter(640, 270, "YOU DIED");
-			PrintfCenter(640, 390, "PRESS SPACE TO RETURN TO SELECT");
+			PrintfCenter(640, 390, "PRESS A OR SPACE TO RETURN TO SELECT");
 		}
 		// ゲームクリア画面の描画
 		else if (scene == kVictory) {
