@@ -98,6 +98,16 @@ struct IntroBat {
 	float vx, vy;
 	bool active;
 };
+// 登場演出用パーティクル
+const int kMaxIntroParticles = 40;
+struct IntroParticle {
+	float x, y;
+	float vx, vy;
+	float size;
+	int timer;
+	int maxTimer;
+	unsigned int color;
+};
 
 struct Laser {
 	bool active;
@@ -780,8 +790,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int heavySound = Novice::LoadAudio("./Resources/sound/heavySound.MP3");
 	int parrySound = Novice::LoadAudio("./Resources/sound/parrySound.MP3");
 	int hitSound = Novice::LoadAudio("./Resources/sound/hitSound.MP3");
-	int clearSound = Novice::LoadAudio("./Resources/sound/clear.MP3");
-	int gameOverSound = Novice::LoadAudio("./Resources/sound/gameOver.MP3");
+	int jumpSound = Novice::LoadAudio("./Resources/sound/jump.MP3");
 	int playerDeathSound = Novice::LoadAudio("./Resources/sound/playerDeath.MP3");
 	SwingaswordSound = Novice::LoadAudio("./Resources/sound/Swingasword.MP3");
 	ParrytriggeredSound = Novice::LoadAudio("./Resources/sound/Parrytriggered.MP3");
@@ -790,16 +799,19 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int lightHandle = -1;
 	int heavyHandle = -1;
 	int parryHandle = -1;
-	int clearHandle = -1;
-	int gameOverHandle = -1;
 	int playerDeathHandle = -1;
+	int jumpHandle = -1;
 
 	//システム
 	int confirmationSound = Novice::LoadAudio("./Resources/sound/Confirmation.MP3");
 	int cursorMovementSound = Novice::LoadAudio("./Resources/sound/cursorMovement.MP3");
+	int clearSound = Novice::LoadAudio("./Resources/sound/clear.MP3");
+	int gameOverSound = Novice::LoadAudio("./Resources/sound/gameOver.MP3");
 
 	int confirmationHandle = -1;
 	int cursorMovementHandle = -1;
+	int clearHandle = -1;
+	int gameOverHandle = -1;
 
 	//ステージ１のエネミー
 	int jesseToTakeastnceSound = Novice::LoadAudio("./Resources/sound/Totakeastance.MP3");
@@ -840,6 +852,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int batAnimTimer = 0;
 
 	IntroBat introBats[kMaxIntroBats] = {};
+	IntroParticle introParticles[kMaxIntroParticles] = {};
+	int introRingTimer = 0;
 
 	// タイトル隠し演出（Jesse飛行）用変数
 	const int kJesseFlyFrameWidth = 64;
@@ -1319,11 +1333,15 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 								player.vy = kJumpPower;
 								player.onGround = false;
 								player.jumpCount = 1;
+								//1段目ジャンプ効果音再生
+								jumpHandle = Novice::PlayAudio(jumpSound, false, 0.5f);
 							}
 							else if (player.jumpCount < 2) {
 								CancelAttack(player);
 								player.vy = kJumpPower * 0.9f;
 								player.jumpCount = 2;
+								//2段目ジャンプ効果音再生
+								jumpHandle = Novice::PlayAudio(jumpSound, false, 0.5f);
 							}
 						}
 
@@ -1465,8 +1483,22 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					}
 
 					if (boss.flash > 0) boss.flash--;
+					if (introRingTimer > 0) introRingTimer--;
+					for (int i = 0; i < kMaxIntroParticles; i++)
+					{
+						if (introParticles[i].timer > 0) {
+							introParticles[i].x += introParticles[i].vx;
+							introParticles[i].y += introParticles[i].vy;
+							introParticles[i].vx *= 0.94f;
+							introParticles[i].vy *= 0.94f;
+							introParticles[i].timer--;
+						}
+					}
 					if (shake > 0) shake--;
-					if (!isTimeStopped) playFrames++;
+					//ボス撃破後はタイマーを止める
+					if (!isTimeStopped && boss.hp > 0 && !boss.isDying && clearBannerTimer == 0) {
+						playFrames++;
+					}
 					for (int i = 0; i < kMaxDamagePopups; i++) {
 						if (popups[i].timer > 0) popups[i].timer--;
 					}
@@ -1543,6 +1575,31 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					if (introTimer > 0)
 					{
 						introTimer--;
+
+						// 登場モーションにパーティクル発生
+						if (currentStage == 0 && introTimer == 75) {
+							float bcx = boss.x + boss.w * 0.5f;
+							float bcy = boss.y + boss.h * 0.5f;
+							introRingTimer = 25;
+							shake = 8;
+
+							for (int i = 0; i < kMaxIntroParticles; i++) {
+								float ang = (2.0f * kPi / kMaxIntroParticles) * i + static_cast<float>(rand() % 10) * 0.05f;
+								float spd = 2.5f + static_cast<float>(rand() % 45) * 0.1f;
+								introParticles[i].x = bcx + cosf(ang) * 10.0f;
+								introParticles[i].y = bcy + sinf(ang) * 15.0f;
+								introParticles[i].vx = cosf(ang) * spd;
+								introParticles[i].vy = sinf(ang) * spd - 1.2f;
+								introParticles[i].size = static_cast<float>(4 + rand() % 5);
+								introParticles[i].maxTimer = 35 + rand() % 20;
+								introParticles[i].timer = introParticles[i].maxTimer;
+								// 紫・真紅・白の魔力カラーをランダム
+								int colPick = rand() % 3;
+								if (colPick == 0) introParticles[i].color = 0xBB66FF00;
+								else if (colPick == 1) introParticles[i].color = 0xFF336600;
+								else introParticles[i].color = 0xFFFFFF00;
+							}
+						}
 
 						if (currentStage == 0 && introTimer < 120)
 						{
@@ -2599,6 +2656,25 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 								if (Novice::IsPlayingAudio(jesseChargeHandle)) {
 									Novice::StopAudio(jesseChargeHandle);
 								}
+								//撃破時のパーティクル発生
+								float bcx = boss.x + boss.w * 0.5f;
+								float bcy = boss.y + boss.h * 0.5f;
+								for (int i = 0; i < 24; i++) {
+									float ang = (2.0f * kPi / 24.0f) * i + static_cast<float>(rand() % 10) * 0.05f;
+									float spd = 3.0f + static_cast<float>(rand() % 40) * 0.1f;
+									introParticles[i].x = bcx;
+									introParticles[i].y = bcy;
+									introParticles[i].vx = cosf(ang) * spd;
+									introParticles[i].vy = sinf(ang) * spd - 1.5f;
+									introParticles[i].size = static_cast<float>(4 + rand() % 4);
+									introParticles[i].maxTimer = 30 + rand() % 15;
+									introParticles[i].timer = introParticles[i].maxTimer;
+									// 紫・ピンク・白の魔力カラー
+									int colPick = rand() % 3;
+									if (colPick == 0) introParticles[i].color = 0xBB66FF00;
+									else if (colPick == 1) introParticles[i].color = 0xFF448800;
+									else introParticles[i].color = 0xFFFFFF00;
+								}
 							}
 						}
 						else {
@@ -2729,11 +2805,15 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							player.vy = kJumpPower;
 							player.onGround = false;
 							player.jumpCount = 1;
+							//1段目ジャンプ効果音再生
+							jumpHandle = Novice::PlayAudio(jumpSound, false, 0.5f);
 						}
 						else if (player.jumpCount < 2) {
 							CancelAttack(player);
 							player.vy = kJumpPower * 0.9f;
 							player.jumpCount = 2;
+							//2段目ジャンプ効果音再生
+							jumpHandle = Novice::PlayAudio(jumpSound, false, 0.5f);
 						}
 					}
 					if (!player.onGround && player.vy < 0.0f && !jumpHeld) player.vy += 1.2f;
@@ -3298,6 +3378,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					Rect(eyeX + 36.0f, eyeY + 6.0f, 8.0f, 8.0f, 0x000000FF);
 				}
 			}
+			//ステージ１のエネミー登場時のコウモリ描画
 			for (int i = 0; i < kMaxIntroBats; i++)
 			{
 				if (!introBats[i].active) continue;
@@ -3317,6 +3398,23 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					0xFFFFFFFF
 				);
 			}
+			//登場フィニッシュのパーティクルと魔力リング描画
+			if (introRingTimer > 0) {
+				float bcx = boss.x + boss.w * 0.5f;
+				float bcy = boss.y + boss.h * 0.5f;
+				float progress = 1.0f - (introRingTimer / 25.0f);
+				unsigned int ringAlpha = static_cast<unsigned int>((1.0f - progress) * 160.0f);
+				Circle(bcx, bcy, 20.0f + progress * 90.0f, 0xAA55FF00 | ringAlpha);
+			}
+			for (int i = 0; i < kMaxIntroParticles; i++) {
+				const IntroParticle& p = introParticles[i];
+				if (p.timer <= 0) continue;
+				float ratio = static_cast<float>(p.timer) / static_cast<float>(p.maxTimer);
+				unsigned int alpha = static_cast<unsigned int>(ratio * 240.0f);
+				Circle(p.x, p.y, p.size * ratio, p.color | alpha);
+				Circle(p.x, p.y, p.size * ratio * 0.45f, 0xFFFFFF00 | alpha);
+			}
+
 			if (boss.isBroken)
 			{
 				if (boss.type == 0) {
@@ -3610,16 +3708,35 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				GetFont().Draw(tx, ty, buf, (baseColor << 8) | alpha);
 			}
 
-			GetFont().Printf(20, 10, "PLAYER");
+			// ==================================================
+			// 左上HUD（体力・タイマーの拡大＆強調表示）
+			// ==================================================
+			// 半透明の背景パネル
+			Novice::DrawBox(12, 8, 250, 108, 0.0f, 0x00000088, kFillModeSolid);
+			Novice::DrawBox(12, 8, 250, 108, 0.0f, 0xFFFFFF55, kFillModeWireFrame);
+			//PLAYERを太字風に拡大強調
+			GetFont().Printf(22, 14, "PLAYER");
+			GetFont().Printf(23, 14, "PLAYER");
+			GetFont().Printf(22, 15, "PLAYER");
+			// 体力バーを大きくする
 			for (int i = 0; i < kPlayerMaxHp; i++) {
-				Novice::DrawBox(20 + i * 26, 42, 20, 14, 0.0f, (i < player.hp) ? 0xFF5577FF : 0x55555588, kFillModeSolid);
+				int hpX = 22 + i * 44;
+				int hpY = 46;
+				int hpW = 36;
+				int hpH = 24;
+				Novice::DrawBox(hpX, hpY, hpW, hpH, 0.0f, (i < player.hp) ? 0xFF5577FF : 0x444444AA, kFillModeSolid);
+				Novice::DrawBox(hpX, hpY, hpW, hpH, 0.0f, 0xFFFFFFFF, kFillModeWireFrame);
 			}
-			GetFont().Printf(20, 62, "TIME: %.1f", playFrames / 60.0f);
+			//TIMEを太字風に拡大強調
+			GetFont().Printf(22, 80, "TIME: %.1f", playFrames / 60.0f);
+			GetFont().Printf(23, 80, "TIME: %.1f", playFrames / 60.0f);
+			GetFont().Printf(22, 81, "TIME: %.1f", playFrames / 60.0f);
 			// 戦闘中の右上にポーズ案内を表示
 			if (scene == kPlay && !isPaused && clearBannerTimer == 0) {
 				const char* pauseHint = "ESC : ポーズ";
 				GetFont().Printf(kScreenW - GetFont().Width(pauseHint) - 20, 15, "%s", pauseHint);
 			}
+
 			// ステージ1は登場演出中はボスHPを表示しない
 			bool showBossHud = !(currentStage == 0 && introTimer > 0) && (clearBannerTimer == 0);
 			if (showBossHud) {
