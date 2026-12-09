@@ -718,6 +718,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	// ステージ3のボススプライトシート（左右別・1コマ 128x92 × 7枚）
 	int boss3LeftSheetTexture = Novice::LoadTexture("./Resources/images/td1_2_boss3-left_Sheet.png");
 	int boss3RightSheetTexture = Novice::LoadTexture("./Resources/images/td1_2_boss3-right_Sheet.png");
+	int boss3ShadowTexture = Novice::LoadTexture("./Resources/images/stage3shadow.png");
 	const int kBoss3FrameWidth = 128;
 	const int kBoss3FrameHeight = 92;
 	const int kBoss3FrameCount = 7;
@@ -4422,13 +4423,24 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						 0.0f,
 						 shadowColor
 					 );
-
-					 
-					 
 				}
 				else if (i == 2) {
+					float spriteScale = 1.0f * (scaleX < scaleY ? scaleX : scaleY);
+					int imgW = static_cast<int>(64 * spriteScale);
+					int imgH = static_cast<int>(96 * spriteScale);
+					int drawX = centerX - imgW / 2;
+					int drawY = boxY + (boxH - imgH) / 2 + static_cast<int>(-30 * scaleY);
+
 					// ステージ3用のシルエット画像
-					// Novice::DrawSprite(...);
+					Novice::DrawSprite(
+						drawX - 30,
+						drawY - 50,
+						boss3ShadowTexture,
+						static_cast<float>(spriteScale * 1.5),
+						static_cast<float>(spriteScale * 1.5),
+						0.0f,
+						shadowColor
+					);
 				}
 				// 枠線と文字を上から描画
 				//ステージごとの枠線の色を変える
@@ -4447,17 +4459,25 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				PrintfCenter(centerX, boxY + static_cast<int>(10 * scaleY), "%s", stageNames[i]);
 				// ステージ番号とキャラ画像の間の位置に調整
 				PrintfCenter(centerX, boxY + static_cast<int>(35 * scaleY), "%s", bossTypes[i]);
-				//ステージキャラの特徴
-				PrintfCenter(centerX + 10, boxY + static_cast<int>(200 * scaleY), "トクチョウ");
+				// ステージキャラの特徴
+				PrintfCenter(centerX, boxY + static_cast<int>(200 * scaleY), "トクチョウ");
 				// ステージ1のトクチョウ
 				if (i == 0)
 				{
 					PrintfCenter(centerX, boxY + static_cast<int>(230 * scaleY), "エンキョリコウゲキガトクイ");
 					PrintfCenter(centerX, boxY + static_cast<int>(255 * scaleY), "コウゲキウケスギルトオコル");
 				}
-				if (isSelected)
+				// ステージ2のトクチョウ
+				else if (i == 1)
 				{
-					PrintfCenter(centerX, boxY + static_cast<int>(310 * scaleY), "^^ SELECT");
+					PrintfCenter(centerX, boxY + static_cast<int>(230 * scaleY), "トッシンヤショウゲキハデコウゲキ");
+					PrintfCenter(centerX, boxY + static_cast<int>(255 * scaleY), "ガメンヲハンテンサセテクる");
+				}
+				// ステージ3のトクチョウ
+				else if (i == 2)
+				{
+					PrintfCenter(centerX, boxY + static_cast<int>(230 * scaleY), "ワープヤレーザーヲツカウ");
+					PrintfCenter(centerX, boxY + static_cast<int>(255 * scaleY), "ピンチニナルトジカンヲトメル");
 				}
 			}
 			// 画面下部に戻る案内を表示
