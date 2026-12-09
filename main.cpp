@@ -706,6 +706,12 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int playerWalkAnimFrame = 0;
 	int playerWalkAnimTimer = 0;
 
+	// プレイヤーの斬撃スプライトシート（1コマ 90x82 × 5枚）
+	int slashSheetTexture = Novice::LoadTexture("./Resources/images/td1_2_slash-Sheet.png");
+	const int kSlashFrameWidth = 90;
+	const int kSlashFrameHeight = 82;
+	const int kSlashFrameCount = 5;
+
 	// ステージ3のボススプライトシート（左右別・1コマ 128x92 × 7枚）
 	int boss3LeftSheetTexture = Novice::LoadTexture("./Resources/images/td1_2_boss3-left_Sheet.png");
 	int boss3RightSheetTexture = Novice::LoadTexture("./Resources/images/td1_2_boss3-right_Sheet.png");
@@ -716,6 +722,14 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	const int kBoss3FloatAnimSpeed = 7;
 	int boss3FloatAnimFrame = 0;
 	int boss3FloatAnimTimer = 0;
+
+	// ステージ3の背景・床テクスチャ
+	int stage3BgTexture = Novice::LoadTexture("./Resources/images/td1_2_stage3_bg.png");
+	int stage3FloorTexture = Novice::LoadTexture("./Resources/images/td1_2_stage3_yuka.png");
+
+	// ステージ3・フェーズ2の背景赤みタイマー
+	int stage3Phase2BgTintTimer = 0;
+	const int kStage3Phase2BgTintDuration = 120;
 
 	//メテオ用変数と画像
 	int meteorTexture = Novice::LoadTexture("./Resources/images/meteor.png");
@@ -759,25 +773,19 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	//==================================================
 	//ステージ2のエネミー
 	//==================================================
-	//
-	//int stage2bossLwork = Novice::LoadTexture("./Resources/images/enemy2Lwork.png");
-	//int stage2bossRwork = Novice::LoadTexture("./Resources/images/enemy2Rwork.png");
-	//int stage2bossLatteck = Novice::LoadTexture("./Resources/images/TDenemy Lattack.png");
-	//int  stage2bossRatteck = Novice::LoadTexture("./Resources/images/TDenemy Rattack.png");
-	/////チャージ兼リバース攻撃待機
-	//int stage2bosschange =Novice::LoadTexture("./Resources/images/enemy2change.png");
+	/*
+	int stage2bossLwork = Novice::LoadTexture("./Resources/images/enemy2Lwork.png");
+	int stage2bossRwork = Novice::LoadTexture("./Resources/images/enemy2Rwork.png");
 
-	/////エネミー２リバース後
-	//int stage2bossReversedLwork = Novice::LoadTexture("./Resources/images/enemy2reversLwork.png");
-	//int stage2bossReversedRwork = Novice::LoadTexture("./Resources/images/enemy2revarsRwork.png");
-	//int  stage2bossReversedatteck = Novice::LoadTexture("./Resources/images/TD enemy cangeattack.png");
+	///チャージ兼リバース攻撃待機
+	int stage2bosschange =Novice::LoadTexture("./Resources/images/enemy2change.png");
 
-	////始末したときのあれ(リバース時）
-	//int stage2reversLbossDeath = Novice::LoadTexture("./Resources/images/TDenemy2det.png");
-	//int stage2reversRbossDeath = Novice::LoadTexture("./Resources/images/TDenemy2Rdet.png");
- //     //通常時の
-	//int  stage2bossDeath = Novice::LoadTexture("./Resources/images/TDenemy1dowmn.png");
 
+
+	///エネミー２リバース後
+	int stage2bossReversedLwork = Novice::LoadTexture("./Resources/images/enemy2reversLwork.png");
+	int stage2bossReversedRwork = Novice::LoadTexture("./Resources/images/enemy2revarsRwork.png");
+	*/
 	//=================================================
 	// BGM
 	// =================================================
@@ -923,9 +931,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	// ポーズ管理用変数
 	bool isPaused = false;
 	int pauseMenuState = 0;
-	int pauseCursor = 0;   
+	int pauseCursor = 0;
 	int pause2Cursor = 0;
-	int instructionDevice = 0; 
+	int instructionDevice = 0;
 
 	// ゲームオーバー演出用変数
 	bool isGameOverTransition = false;
@@ -1055,6 +1063,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					gShakeY = 0;
 					isPaused = false;
 					isTutorialEnding = false;
+					stage3Phase2BgTintTimer = 0;
 					for (int i = 0; i < kMaxIntroBats; i++) introBats[i].active = false;
 
 					ResetTutorial(player, ebullets, lasers, boss, tut, groundY);
@@ -1134,16 +1143,25 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					ResetGame(player, ebullets, lasers, boss, groundY, currentStage);
 					boss3FloatAnimFrame = 0;
 					boss3FloatAnimTimer = 0;
+					stage3Phase2BgTintTimer = 0;
+					introRingTimer = 0;
+					for (int i = 0; i < kMaxIntroParticles; i++) introParticles[i].timer = 0;
 					for (int i = 0; i < kMaxDamagePopups; i++) popups[i].timer = 0;
-					introTimer = kIntroFrames;
-					if (currentStage == 0)
-					{
+
+					if (currentStage == 0) {
+						introTimer = kIntroFrames;
 						SpawnIntroBats(introBats, boss);
 					}
-					else
-					{
+					else if (currentStage == 2) {
+						introTimer = 150;
+						boss.y = -140.0f;
 						for (int i = 0; i < kMaxIntroBats; i++) introBats[i].active = false;
 					}
+					else {
+						introTimer = kIntroFrames;
+						for (int i = 0; i < kMaxIntroBats; i++) introBats[i].active = false;
+					}
+
 					playFrames = 0;
 					shake = 0;
 					hitStopTimer = 0;
@@ -1168,6 +1186,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			shake = 0;
 			gShakeX = 0;
 			gShakeY = 0;
+			stage3Phase2BgTintTimer = 0;
 
 			if (!isReturningToStageSelection) {
 				// 画面遷移直後のフェードイン
@@ -1209,6 +1228,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					shake = 0;
 					gShakeX = 0;
 					gShakeY = 0;
+					stage3Phase2BgTintTimer = 0;
 					isScreenReversex = false;
 					isScreenReversey = false;
 					isReverseAttackUsed = false;
@@ -1240,6 +1260,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						shake = 0;
 						gShakeX = 0;
 						gShakeY = 0;
+						stage3Phase2BgTintTimer = 0;
 						isScreenReversex = false;
 						isScreenReversey = false;
 						isReverseAttackUsed = false;
@@ -1266,6 +1287,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					gShakeX = 0;
 					gShakeY = 0;
 					hitStopTimer = 0;
+					stage3Phase2BgTintTimer = 0;
 					isScreenReversex = false;
 					isScreenReversey = false;
 					isReverseAttackUsed = false;
@@ -1364,7 +1386,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				}
 				else
 				{
-					bool isTimeStopped = (boss.type == 2 && boss.timeStopTimer > 0) || (currentStage == 0 && introTimer > 0);
+					bool isTimeStopped = (boss.type == 2 && boss.timeStopTimer > 0) || (introTimer > 0);
 					if (!isTimeStopped)
 					{
 						player.vx = 0.0f;
@@ -1567,6 +1589,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						}
 					}
 					if (shake > 0) shake--;
+					if (stage3Phase2BgTintTimer > 0) stage3Phase2BgTintTimer--;
 					//ボス撃破後はタイマーを止める
 					if (!isTimeStopped && boss.hp > 0 && !boss.isDying && clearBannerTimer == 0) {
 						playFrames++;
@@ -1648,6 +1671,68 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					{
 						introTimer--;
 
+						// ステージ3ボスの登場演出（上空から魔導降下→着地衝撃）
+						if (currentStage == 2) {
+							float targetBossY = groundY - boss.h;
+							float bcx = boss.x + boss.w * 0.5f;
+							float bcy = boss.y + boss.h * 0.5f;
+
+							if (introTimer >= 70) {
+								float dropT = 1.0f - ((introTimer - 70) / 80.0f);
+								if (dropT < 0.0f) dropT = 0.0f;
+								if (dropT > 1.0f) dropT = 1.0f;
+								float easeDrop = dropT * dropT * dropT;
+								boss.y = -140.0f + (targetBossY - (-140.0f)) * easeDrop;
+
+								if (introTimer % 4 == 0) {
+									for (int i = 0; i < kMaxIntroParticles; i++) {
+										if (introParticles[i].timer <= 0) {
+											introParticles[i].x = bcx + static_cast<float>((rand() % 41) - 20);
+											introParticles[i].y = boss.y + static_cast<float>(rand() % 30);
+											introParticles[i].vx = static_cast<float>((rand() % 31) - 15) * 0.1f;
+											introParticles[i].vy = -1.5f - static_cast<float>(rand() % 20) * 0.1f;
+											introParticles[i].size = static_cast<float>(3 + rand() % 4);
+											introParticles[i].maxTimer = 22 + rand() % 12;
+											introParticles[i].timer = introParticles[i].maxTimer;
+											introParticles[i].color = (i % 2 == 0) ? 0xCC66FF00 : 0x55EEFF00;
+											break;
+										}
+									}
+								}
+
+								if (introTimer == 70) {
+									boss.y = targetBossY;
+									boss.flash = 14;
+									introRingTimer = 30;
+									shake = 18;
+									jesseBreakHandle = Novice::PlayAudio(jesseBreakSound, false, 0.8f);
+
+									for (int i = 0; i < kMaxIntroParticles; i++) {
+										float ang = (2.0f * kPi / kMaxIntroParticles) * i + static_cast<float>(rand() % 10) * 0.04f;
+										float spd = 3.0f + static_cast<float>(rand() % 50) * 0.1f;
+										introParticles[i].x = bcx;
+										introParticles[i].y = groundY - 12.0f;
+										introParticles[i].vx = cosf(ang) * spd;
+										introParticles[i].vy = sinf(ang) * spd - 2.0f;
+										introParticles[i].size = static_cast<float>(4 + rand() % 5);
+										introParticles[i].maxTimer = 35 + rand() % 20;
+										introParticles[i].timer = introParticles[i].maxTimer;
+										int colPick = rand() % 3;
+										if (colPick == 0) introParticles[i].color = 0xCC55FF00;
+										else if (colPick == 1) introParticles[i].color = 0x44EEFF00;
+										else introParticles[i].color = 0xFFFFFF00;
+									}
+								}
+							}
+							else {
+								boss.y = targetBossY + sinf(introTimer * 0.22f) * 4.0f;
+								if (introTimer == 0) {
+									boss.y = targetBossY;
+								}
+							}
+							(void)bcy;
+						}
+
 						// 登場モーションにパーティクル発生
 						if (currentStage == 0 && introTimer == 75) {
 							float bcx = boss.x + boss.w * 0.5f;
@@ -1722,7 +1807,32 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							{
 								jesseDownHandle = Novice::PlayAudio(jesseDownSound, false, 1.0f);
 							}
-							if (boss.y + boss.h < groundY) {
+							if (boss.type == 2) {
+								// ステージ3ボスは浮遊しながら魔導の光へ収束して消滅
+								boss.y -= 0.7f;
+								if (boss.y < 140.0f) boss.y = 140.0f;
+								if (boss.dieTimer % 6 == 0 && boss.dieTimer < 110) {
+									for (int i = 0; i < kMaxIntroParticles; i++) {
+										if (introParticles[i].timer <= 0) {
+											float ang = static_cast<float>(rand() % 360) * (kPi / 180.0f);
+											float spd = 2.0f + static_cast<float>(rand() % 40) * 0.1f;
+											introParticles[i].x = bcx;
+											introParticles[i].y = bcy;
+											introParticles[i].vx = cosf(ang) * spd;
+											introParticles[i].vy = sinf(ang) * spd;
+											introParticles[i].size = static_cast<float>(4 + rand() % 5);
+											introParticles[i].maxTimer = 28 + rand() % 14;
+											introParticles[i].timer = introParticles[i].maxTimer;
+											introParticles[i].color = (i % 2 == 0) ? 0xCC55FF00 : 0x55EEFF00;
+											break;
+										}
+									}
+								}
+								if (boss.dieTimer >= 110) {
+									boss.hidden = true;
+								}
+							}
+							else if (boss.y + boss.h < groundY) {
 								boss.vy += kGravity;
 								boss.y += boss.vy;
 								if (boss.y + boss.h >= groundY) {
@@ -1944,6 +2054,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							else {
 								if (boss.phase == 1 && boss.hp < static_cast<int>(boss.maxHp * 0.6f)) {
 									boss.phase = 2;
+									stage3Phase2BgTintTimer = kStage3Phase2BgTintDuration;
 									boss.hidden = false;
 									boss.vx = 0.0f;
 									boss.vy = 0.0f;
@@ -2713,13 +2824,15 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
 						for (int i = 0; i < kMaxLasers; i++) lasers[i].active = false;
 
-						if (boss.type == 0) {
+						if (boss.type == 0 || boss.type == 2) {
 							if (!boss.isDying) {
 								boss.isDying = true;
 								boss.dieTimer = 0;
 								clearBannerTimer = 150;
 								boss.isBroken = false;
 								boss.repelEffectTimer = 0;
+								boss.timeStopTimer = 0;
+								boss.timeStopPrepTimer = 0;
 								boss.dir = ((player.x + player.w * 0.5f) > (boss.x + boss.w * 0.5f)) ? 1 : -1;
 								CancelAttack(player);
 								shake = 25;
@@ -2741,16 +2854,16 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 									introParticles[i].size = static_cast<float>(4 + rand() % 4);
 									introParticles[i].maxTimer = 30 + rand() % 15;
 									introParticles[i].timer = introParticles[i].maxTimer;
-									// 紫・ピンク・白の魔力カラー
+									// 紫・シアン・白の魔力カラー
 									int colPick = rand() % 3;
 									if (colPick == 0) introParticles[i].color = 0xBB66FF00;
-									else if (colPick == 1) introParticles[i].color = 0xFF448800;
+									else if (colPick == 1) introParticles[i].color = (boss.type == 2) ? 0x44EEFF00 : 0xFF448800;
 									else introParticles[i].color = 0xFFFFFF00;
 								}
 							}
 						}
 						else {
-							// ステージ2・3も余韻を作ってから暗転
+							// ステージ2も余韻を作ってから暗転
 							if (clearBannerTimer == 0 && !isVictoryTransition) {
 								clearBannerTimer = 150;
 								shake = 20;
@@ -3188,8 +3301,35 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		}
 		else if (scene != kTitle && displayStage == 2)
 		{
-			// ステージ3の背景
-			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x2B1B3BFF, kFillModeSolid);
+			// ステージ3の背景画像 + 浮遊粒子 + フェーズ2赤み
+			Novice::DrawSprite(
+				gShakeX,
+				gShakeY,
+				stage3BgTexture,
+				1.0f,
+				1.0f,
+				0.0f,
+				0xFFFFFFFF
+			);
+
+			for (int i = 0; i < 18; i++) {
+				float sx = static_cast<float>((i * 97 + frame * ((i % 2 == 0) ? 1 : -1) / 2) % kScreenW);
+				if (sx < 0.0f) sx += kScreenW;
+				float sy = static_cast<float>(60 + ((i * 61) % 520)) + sinf(frame * 0.04f + i * 0.9f) * 14.0f;
+				float sr = 2.0f + static_cast<float>(i % 3) * 1.5f;
+				unsigned int starCol = (i % 2 == 0) ? 0xBB77FF66 : 0x55EEFF66;
+				Novice::DrawEllipse(static_cast<int>(sx) + gShakeX, static_cast<int>(sy) + gShakeY, static_cast<int>(sr), static_cast<int>(sr), 0.0f, starCol, kFillModeSolid);
+			}
+
+			if (boss.phase == 2) {
+				const unsigned int kStage3Phase2BaseTintAlpha = 32;
+				unsigned int tintAlpha = kStage3Phase2BaseTintAlpha;
+				if (stage3Phase2BgTintTimer > 0) {
+					float tintRatio = static_cast<float>(stage3Phase2BgTintTimer) / static_cast<float>(kStage3Phase2BgTintDuration);
+					tintAlpha += static_cast<unsigned int>(tintRatio * 68.0f);
+				}
+				Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0xFF222200 | tintAlpha, kFillModeSolid);
+			}
 		}
 		else
 		{
@@ -3222,6 +3362,17 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					static_cast<int>(platforms[i].x) + gShakeX,
 					static_cast<int>(platforms[i].y) + gShakeY,
 					scaffoldTexture,
+					1.0f,
+					1.0f,
+					0.0f,
+					0xFFFFFFFF
+				);
+			}
+			else if (displayStage == 2 && i == 0) {
+				Novice::DrawSprite(
+					static_cast<int>(platforms[i].x) + gShakeX,
+					static_cast<int>(platforms[i].y) + gShakeY,
+					stage3FloorTexture,
 					1.0f,
 					1.0f,
 					0.0f,
@@ -3414,9 +3565,17 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					float rx = ReverseX(boss3DrawX, static_cast<float>(kBoss3FrameWidth));
 					float ry = isScreenReversey ? ReverseY(boss3DrawY, static_cast<float>(kBoss3FrameHeight)) : boss3DrawY;
 
+					bool isTimeStopPrepWhiteFlash = (boss.state == 1 && boss.currentPattern >= 7 && boss.currentPattern <= 10 &&
+						boss.timeStopPrepTimer > 0 && boss.timeStopPrepTimer < 60 && ((boss.timeStopPrepTimer / 4) % 2 == 0));
+
 					unsigned int boss3Color = 0xFFFFFFFF;
-					if (boss.flash > 0) {
-						boss3Color = 0xFF8888FF;
+					if (isTimeStopPrepWhiteFlash || boss.flash > 0) {
+						boss3Color = 0xFFFFFFFF;
+					}
+					else if (boss.isDying) {
+						float dieRatio = Clamp(boss.dieTimer / 110.0f, 0.0f, 1.0f);
+						unsigned int dieAlpha = static_cast<unsigned int>((1.0f - dieRatio) * 255.0f);
+						boss3Color = (boss.dieTimer % 4 < 2) ? (0xFFFFFF00 | dieAlpha) : (0xCC66FF00 | dieAlpha);
 					}
 					else if (boss.isBroken) {
 						boss3Color = ((boss.breakTimer / 5) % 2 == 0) ? 0xFFCC00FF : 0x888899FF;
@@ -3470,10 +3629,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			//登場フィニッシュのパーティクルと魔力リング描画
 			if (introRingTimer > 0) {
 				float bcx = boss.x + boss.w * 0.5f;
-				float bcy = boss.y + boss.h * 0.5f;
-				float progress = 1.0f - (introRingTimer / 25.0f);
-				unsigned int ringAlpha = static_cast<unsigned int>((1.0f - progress) * 160.0f);
-				Circle(bcx, bcy, 20.0f + progress * 90.0f, 0xAA55FF00 | ringAlpha);
+				float bcy = (currentStage == 2) ? (groundY - 12.0f) : (boss.y + boss.h * 0.5f);
+				float progress = 1.0f - (introRingTimer / 30.0f);
+				unsigned int ringAlpha = static_cast<unsigned int>((1.0f - progress) * 180.0f);
+				unsigned int ringCol = (currentStage == 2) ? (0xBB55FF00 | ringAlpha) : (0xAA55FF00 | ringAlpha);
+				Circle(bcx, bcy, 20.0f + progress * 105.0f, ringCol);
 			}
 			for (int i = 0; i < kMaxIntroParticles; i++) {
 				const IntroParticle& p = introParticles[i];
@@ -3486,12 +3646,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 			if (boss.isBroken)
 			{
-				if (boss.type == 0) {
-					PrintfCenter(static_cast<int>(boss.x + boss.w * 0.5f), static_cast<int>(drawY - 55.0f), "BREAK!!");
-				}
-				else {
-					PrintfCenter(static_cast<int>(boss.x + boss.w * 0.5f), static_cast<int>(drawY - 55.0f), "BREAK!!");
-				}
+				PrintfCenter(static_cast<int>(boss.x + boss.w * 0.5f), static_cast<int>(drawY - 55.0f), "BREAK!!");
 			}
 			else if (boss.type == 0 && boss.repelEffectTimer > 0)
 			{
@@ -3554,12 +3709,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						);
 					}
 				}
-			}
-			else if (boss.type == 2 && boss.timeStopPrepTimer > 0 && boss.timeStopPrepTimer < 60) {
-				PrintfCenter(640, 180, "PREPARING TIME STOP...");
-			}
-			else if (boss.type == 2 && boss.timeStopTimer > 0) {
-				PrintfCenter(640, 180, "TIME STOP!!");
 			}
 
 			for (int i = 0; i < kMaxLasers; i++) {
@@ -3743,13 +3892,70 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				);
 			}
 
+			// ==================================================
+			// プレイヤー斬撃描画（td1_2_slash-Sheet.png・1コマ 90x82 × 5コマ）
+			// ==================================================
 			if (player.atkTimer > 0 && player.atkTimer <= player.atkHi && player.atkTimer >= player.atkLo) {
 				float sx, sy, sw, sh;
 				MeleeBox(player, &sx, &sy, &sw, &sh);
+
+				int activeSpan = (player.atkHi - player.atkLo) + 1;
+				if (activeSpan < 1) activeSpan = 1;
+				int elapsedAtk = player.atkHi - player.atkTimer;
+				int slashFrameIndex = (elapsedAtk * kSlashFrameCount) / activeSpan;
+				if (slashFrameIndex < 0) slashFrameIndex = 0;
+				if (slashFrameIndex >= kSlashFrameCount) slashFrameIndex = kSlashFrameCount - 1;
+
 				bool fin = (!player.atkAir && player.atkStep == 8) || (player.atkAir && player.atkStep == 4);
-				Rect(sx, sy, sw, sh, fin ? 0xFFAA44A0 : (player.atkAir ? 0xFFFFFFA0 : 0xFFE060A0));
-				float cy = sy + sh * 0.5f;
-				Rect(sx, cy - 3.0f, sw, 6.0f, 0xFFFFFFFF);
+				float scaleX = sw / static_cast<float>(kSlashFrameWidth);
+				float scaleY = sh / static_cast<float>(kSlashFrameHeight);
+				if (fin) {
+					scaleX *= 1.15f;
+					scaleY *= 1.15f;
+				}
+
+				float scaledW = kSlashFrameWidth * scaleX;
+				float scaledH = kSlashFrameHeight * scaleY;
+				float slashDrawX = sx + (sw - scaledW) * 0.5f;
+				float slashDrawY = sy + (sh - scaledH) * 0.5f;
+
+				float srx = ReverseX(slashDrawX, scaledW);
+				float sry = ReverseY(slashDrawY, scaledH);
+				float slashRotation = 0.0f;
+
+				if (isScreenReversex && isScreenReversey) {
+					slashRotation = kPi;
+					srx += scaledW;
+					sry += scaledH;
+				}
+				else {
+					sry = slashDrawY;
+				}
+
+				if (player.dir == -1) {
+					if (isScreenReversex && isScreenReversey) {
+						srx -= scaledW;
+					}
+					else {
+						srx += scaledW;
+					}
+				}
+
+				unsigned int slashColor = fin ? 0xFFDD88FF : (player.atkAir ? 0xAADDFFFF : 0xFFFFFFFF);
+
+				Novice::DrawSpriteRect(
+					static_cast<int>(srx) + gShakeX,
+					static_cast<int>(sry) + gShakeY,
+					slashFrameIndex * kSlashFrameWidth,
+					0,
+					kSlashFrameWidth,
+					kSlashFrameHeight,
+					slashSheetTexture,
+					(1.0f / static_cast<float>(kSlashFrameCount)) * (player.dir == -1 ? -1.0f : 1.0f),
+					1.0f,
+					slashRotation,
+					slashColor
+				);
 			}
 
 			float pcx2 = player.x + player.w * 0.5f;
@@ -3806,14 +4012,14 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				GetFont().Printf(kScreenW - GetFont().Width(pauseHint) - 20, 15, "%s", pauseHint);
 			}
 
-			// ステージ1は登場演出中はボスHPを表示しない
-			bool showBossHud = !(currentStage == 0 && introTimer > 0) && (clearBannerTimer == 0);
+			// 登場演出中はボスHPを表示しない
+			bool showBossHud = !(introTimer > 0) && (clearBannerTimer == 0);
 			if (showBossHud) {
 				float hudRatio = 1.0f;
 				int slideOffsetY = 0;
 				unsigned int hudAlpha = 0xFF;
 
-				if (currentStage == 0 && playFrames < 30) {
+				if ((currentStage == 0 || currentStage == 2) && playFrames < 30) {
 					float t = playFrames / 30.0f;
 					hudRatio = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
 					slideOffsetY = static_cast<int>(-30.0f * (1.0f - hudRatio));
@@ -3827,7 +4033,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				Novice::DrawBox(440, 36 + slideOffsetY, 400, 18, 0.0f, 0x44444400 | hudAlpha, kFillModeSolid);
 
 				int hpW = static_cast<int>((400 * boss.hp / boss.maxHp) * hudRatio);
-				unsigned int hpColor = (currentStage == 0 && playFrames < 30)
+				unsigned int hpColor = ((currentStage == 0 || currentStage == 2) && playFrames < 30)
 					? (0xFF666600 | hudAlpha)
 					: (0xE0303000 | hudAlpha);
 				Novice::DrawBox(440, 36 + slideOffsetY, hpW, 18, 0.0f, hpColor, kFillModeSolid);
@@ -3846,7 +4052,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				Novice::DrawBox(440, 58 + slideOffsetY, 400, 10, 0.0f, 0xCCCCCC00 | hudAlpha, kFillModeWireFrame);
 			}
 
-			if (boss.type == 0 && boss.isDying)
+			if ((boss.type == 0 || boss.type == 2) && boss.isDying)
 			{
 				float bcx = boss.x + boss.w * 0.5f;
 				float bcy = boss.y + boss.h * 0.5f;
@@ -3859,7 +4065,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				if (hitStopTimer == 0 && boss.dieTimer < 45) {
 					float progress = boss.dieTimer / 45.0f;
 					unsigned int ringAlpha = static_cast<unsigned int>((1.0f - progress) * 200.0f);
-					Circle(bcx, bcy, boss.dieTimer * 18.0f, 0xFF448800 | ringAlpha);
+					unsigned int ringColor = (boss.type == 2) ? (0xBB55FF00 | ringAlpha) : (0xFF448800 | ringAlpha);
+					Circle(bcx, bcy, boss.dieTimer * 18.0f, ringColor);
 
 					if (boss.dieTimer < 25) {
 						float innerProgress = boss.dieTimer / 25.0f;
@@ -3871,9 +4078,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		}
 		if (scene == kTutorial)
 		{
-			// 右上にスキップ案内を表示
-			const char* skipHint = "ESC / START : チュートリアルをSKIP";
-			GetFont().Printf(kScreenW - GetFont().Width(skipHint) - 20, 15, "%s", skipHint);
+			// 右上にスキップ案内を黄色く点滅表示
+			if ((frame / 15) % 2 == 0) {
+				const char* skipHint = "ESC / START : チュートリアルをSKIP";
+				GetFont().Draw(kScreenW - GetFont().Width(skipHint) - 20, 15, skipHint, 0xFFEE33FF);
+			}
 
 			const char* goalTexts[6] =
 			{
