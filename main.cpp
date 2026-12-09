@@ -688,6 +688,7 @@ static void HurtPlayer(Player& pl, int hitSound) {
 
 int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	Novice::Initialize(kWindowTitle, kScreenW, kScreenH);
+	Novice::SetWindowMode(kFullscreen);
 	GetFont().Create();
 
 	char keys[256] = { 0 };
