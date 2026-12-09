@@ -2785,7 +2785,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
 						for (int i = 0; i < kMaxLasers; i++) lasers[i].active = false;
 
-						if (boss.type == 0 || boss.type == 2) {
+						if (boss.type == 0 || boss.type == 2|| boss.type == 1) {
 							if (!boss.isDying) {
 								boss.isDying = true;
 								boss.dieTimer = 0;
@@ -3634,6 +3634,14 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						rx += static_cast<float>(kStage2FrameWidth);
 					}
 
+					//// 引き延ばしをやめて、常に等倍サイズで描画する
+					//float drawW = static_cast<float>(kStage2FrameWidth);
+					//float drawH2 = static_cast<float>(kStage2FrameHeight);
+
+					//float spriteDrawX = static_cast<float>(rx) + gShakeX;
+					//float spriteDrawY = static_cast<float>(ry) + gShakeY;
+
+
 					Novice::DrawSpriteRect(
 						static_cast<int>(rx) + gShakeX,
 						static_cast<int>(ry) + gShakeY,
@@ -3647,8 +3655,30 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						rot,
 						0xFFFFFFFF
 					);
+					if (boss.isDying) {
+						
+						int frameCount = isScreenReversex ? 5 : 4;
+						int frameW = 640 / frameCount; // 4枚なら160px、5枚なら128px
+						int frameIdx = (boss.dieTimer / 8) % frameCount;
+						int srcX = frameIdx * frameW;
+						Novice::DrawSpriteRect(
+							static_cast<int>(boss.x) + gShakeX,
+							static_cast<int>(boss.y) + gShakeY,
+							srcX,
+							0,
+							frameW,
+							96,
+							stage2Tex,
+							1.0f,
+							1.0f,
+							rot,
+							0xFFFFFFFF
+						);
+					
+					}
 				}
 			}
+			
 
 			//ステージ１のエネミー登場時のコウモリ描画
 			for (int i = 0; i < kMaxIntroBats; i++)
