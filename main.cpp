@@ -810,8 +810,12 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int tutorialBgmSound = Novice::LoadAudio("./Resources/bgm/tutorial.MP3");
 	int stageSelectBgmSound = Novice::LoadAudio("./Resources/bgm/stageSelect.WAV");
 	int jesseBgmSound = Novice::LoadAudio("./Resources/bgm/stage1.MP3");
+	int stage2BgmSound = Novice::LoadAudio("./Resources/sound/Boss-battle.mp3");
+	int stage3BgmSound = Novice::LoadAudio("./Resources/sound/Two-Sides-of-the-Truth.mp3");
 
 	int jesseBgmHandle = -1;
+	int stage2BgmHandle = -1;
+	int stage3BgmHandle = -1;
 	int stageSelectBgmHandle = -1;
 	int titleBgmHandle = -1;
 	int tutorialBgmHandle = -1;
@@ -857,6 +861,12 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int parryHitSound = Novice::LoadAudio("./Resources/sound/parryHit.MP3");
 	int jesseShootDownSound = Novice::LoadAudio("./Resources/sound/jesseShootDown.MP3");
 	int jesseDownSound = Novice::LoadAudio("./Resources/sound/jesseDown.MP3");
+
+	//ステージ3効果音
+	int beamSound = Novice::LoadAudio("./Resources/sound/beam.mp3");
+	int clock1Sound = Novice::LoadAudio("./Resources/sound/clock_1.mp3");
+	int clock2Sound = Novice::LoadAudio("./Resources/sound/clock_2.mp3");
+	int freeze08Sound = Novice::LoadAudio("./Resources/sound/freeze08.mp3");
 
 	int jesseToTakeastnceHandle = -1;
 	int jesseshotHandle = -1;
@@ -1100,6 +1110,14 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					{
 						Novice::StopAudio(jesseBgmHandle);
 					}
+					if (Novice::IsPlayingAudio(stage2BgmHandle))
+					{
+						Novice::StopAudio(stage2BgmHandle);
+					}
+					if (Novice::IsPlayingAudio(stage3BgmHandle))
+					{
+						Novice::StopAudio(stage3BgmHandle);
+					}
 					currentStage = selectedStage;
 					ResetGame(player, ebullets, lasers, boss, groundY, currentStage);
 					boss3FloatAnimFrame = 0;
@@ -1113,10 +1131,20 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						introTimer = kIntroFrames;
 						SpawnIntroBats(introBats, boss);
 					}
+					else if (currentStage == 1) {
+						introTimer = kIntroFrames;
+						for (int i = 0; i < kMaxIntroBats; i++) introBats[i].active = false;
+						if (!Novice::IsPlayingAudio(stage2BgmHandle)) {
+							stage2BgmHandle = Novice::PlayAudio(stage2BgmSound, true, 0.5f);
+						}
+					}
 					else if (currentStage == 2) {
 						introTimer = 150;
 						boss.y = -140.0f;
 						for (int i = 0; i < kMaxIntroBats; i++) introBats[i].active = false;
+						if (!Novice::IsPlayingAudio(stage3BgmHandle)) {
+							stage3BgmHandle = Novice::PlayAudio(stage3BgmSound, true, 0.5f);
+						}
 					}
 					else {
 						introTimer = kIntroFrames;
@@ -1143,6 +1171,14 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			if (Novice::IsPlayingAudio(jesseBgmHandle))
 			{
 				Novice::StopAudio(jesseBgmHandle);
+			}
+			if (Novice::IsPlayingAudio(stage2BgmHandle))
+			{
+				Novice::StopAudio(stage2BgmHandle);
+			}
+			if (Novice::IsPlayingAudio(stage3BgmHandle))
+			{
+				Novice::StopAudio(stage3BgmHandle);
 			}
 			shake = 0;
 			gShakeX = 0;
@@ -1239,6 +1275,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					isReturningToStageSelection = false;
 
 					if (Novice::IsPlayingAudio(jesseBgmHandle)) Novice::StopAudio(jesseBgmHandle);
+					if (Novice::IsPlayingAudio(stage2BgmHandle)) Novice::StopAudio(stage2BgmHandle);
+					if (Novice::IsPlayingAudio(stage3BgmHandle)) Novice::StopAudio(stage3BgmHandle);
 					if (Novice::IsPlayingAudio(batHandle)) Novice::StopAudio(batHandle);
 					if (Novice::IsPlayingAudio(jesseChargeHandle)) Novice::StopAudio(jesseChargeHandle);
 
@@ -1752,6 +1790,16 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 								jesseBgmHandle = Novice::PlayAudio(jesseBgmSound, true, 0.5f);
 							}
 						}
+						if (currentStage == 1 && introTimer == 0) {
+							if (!Novice::IsPlayingAudio(stage2BgmHandle)) {
+								stage2BgmHandle = Novice::PlayAudio(stage2BgmSound, true, 0.5f);
+							}
+						}
+						if (currentStage == 2 && introTimer == 0) {
+							if (!Novice::IsPlayingAudio(stage3BgmHandle)) {
+								stage3BgmHandle = Novice::PlayAudio(stage3BgmSound, true, 0.5f);
+							}
+						}
 					}
 					else
 					{
@@ -1762,7 +1810,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						float aim = atan2f(pcy - bcy, pcx - bcx);
 
 						if (boss.isDying) {
-							Novice::StopAudio(jesseBgmHandle);
+							if (Novice::IsPlayingAudio(jesseBgmHandle)) Novice::StopAudio(jesseBgmHandle);
+							if (Novice::IsPlayingAudio(stage2BgmHandle)) Novice::StopAudio(stage2BgmHandle);
+							if (Novice::IsPlayingAudio(stage3BgmHandle)) Novice::StopAudio(stage3BgmHandle);
 							boss.dieTimer++;
 							if (boss.dieTimer == 1)
 							{
@@ -1980,6 +2030,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 										shake = 18;
 										FireEBullet(ebullets, boss.x, groundY - 14.0f, -8.0f, 0.0f, 16.0f, true);
 										FireEBullet(ebullets, boss.x + boss.w, groundY - 14.0f, 8.0f, 0.0f, 16.0f, true);
+										jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
 										boss.state = 0; boss.timer = 90;
 									}
 									break;
@@ -2059,6 +2110,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 										boss.subTimer = 0;
 										boss.repeatCount = 0;
 										boss.timeStopPrepTimer = 0;
+										if (boss.currentPattern >= 7 && boss.currentPattern <= 10) {
+											Novice::PlayAudio(clock1Sound, false, 0.8f);
+										}
 									}
 								}
 								else if (boss.state == 1) {
@@ -2094,6 +2148,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 												if (boss.subTimer >= 12) {
 													boss.subState = 2;
 													boss.subTimer = 0;
+													Novice::PlayAudio(freeze08Sound, false, 0.8f);
 												}
 											}
 											else if (boss.subState == 2) {
@@ -2125,6 +2180,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 												if (boss.subTimer >= 12) {
 													boss.subState = 2;
 													boss.vy = 26.0f;
+													Novice::PlayAudio(freeze08Sound, false, 0.8f);
 												}
 											}
 											else if (boss.subState == 2) {
@@ -2144,9 +2200,11 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 											if (boss.subTimer % 45 == 1) {
 												FireEBullet(ebullets, 10.0f, groundY - 14.0f, 7.0f, 0.0f, 12.0f, false, false, true);
 												FireEBullet(ebullets, kScreenW - 10.0f, groundY - 14.0f, -7.0f, 0.0f, 12.0f, false, false, true);
+												jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
 											}
 											if (boss.subTimer % 36 == 18) {
 												FireAngle(ebullets, bcx, bcy, aim, 8.0f, 10.0f, false);
+												jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
 											}
 											if (boss.subTimer >= 210) {
 												boss.state = 0;
@@ -2253,6 +2311,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 													bool isBullet2 = ((boss.subTimer / 8) % 2 == 0);
 													float bvx = static_cast<float>((rand() % 5) - 2);
 													FireEBullet(ebullets, bcx, bcy, bvx, -2.0f, 10.0f, false, false, isBullet2, true, isBullet2);
+													jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
 												}
 												if (boss.x <= 40.0f) {
 													boss.x = 40.0f;
@@ -2267,6 +2326,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 													bool isBullet2 = ((boss.subTimer / 8) % 2 == 0);
 													float bvx = static_cast<float>((rand() % 5) - 2);
 													FireEBullet(ebullets, bcx, bcy, bvx, -2.0f, 10.0f, false, false, isBullet2, true, isBullet2);
+													jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
 												}
 												if (boss.x >= kScreenW - boss.w - 40.0f) {
 													boss.y = groundY - boss.h;
@@ -2307,6 +2367,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 														bool isBullet2 = (i % 2 == 1);
 														FireAngle(ebullets, curCx, curCy, ang, 5.2f, 8.0f, isBullet2);
 													}
+													jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
 													boss.angleOffset += 5.0f * (kPi / 180.0f);
 												}
 												if (boss.subTimer == 130) {
@@ -2326,6 +2387,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 												boss.subState = 1;
 												boss.subTimer = 0;
 												shake = 12;
+												Novice::PlayAudio(clock2Sound, false, 0.9f);
 
 												const float dist = 160.0f;
 												for (int k = 0; k < 4; k++) {
@@ -2374,6 +2436,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 															ebullets[i].vy = sinf(ang) * ebullets[i].launchSpeed;
 														}
 													}
+													jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
 													boss.subState = 2;
 													boss.subTimer = 0;
 												}
@@ -2393,6 +2456,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 												boss.subState = 1;
 												boss.subTimer = 0;
 												shake = 12;
+												Novice::PlayAudio(clock2Sound, false, 0.9f);
 
 												const float dist = 160.0f;
 												for (int k = 0; k < 4; k++) {
@@ -2441,6 +2505,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 															ebullets[i].vy = sinf(ang) * ebullets[i].launchSpeed;
 														}
 													}
+													jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
 													boss.subState = 2;
 													boss.subTimer = 0;
 												}
@@ -2460,6 +2525,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 												boss.subState = 1;
 												boss.subTimer = 0;
 												shake = 12;
+												Novice::PlayAudio(clock2Sound, false, 0.9f);
 
 												const float dist = 170.0f;
 												for (int k = 0; k < 8; k++) {
@@ -2508,6 +2574,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 															ebullets[i].vy = sinf(ang) * ebullets[i].launchSpeed;
 														}
 													}
+													jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
 													boss.subState = 2;
 													boss.subTimer = 0;
 												}
@@ -2527,6 +2594,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 												boss.subState = 1;
 												boss.subTimer = 0;
 												shake = 14;
+												Novice::PlayAudio(clock2Sound, false, 0.9f);
 
 												for (int k = 0; k < 10; k++) {
 													float bx = static_cast<float>(50 + rand() % (kScreenW - 100));
@@ -2584,6 +2652,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 															ebullets[i].vy = 8.0f;
 														}
 													}
+													jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
 													boss.subState = 2;
 													boss.subTimer = 0;
 												}
@@ -2640,12 +2709,17 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 								if (lz.warnTimer > 0) {
 									lz.warnTimer--;
-									if (lz.warnTimer == 0 && lz.spawnSpread && !lz.spawnedSpread) {
-										lz.spawnedSpread = true;
-										for (int k = 0; k < 16; k++) {
-											float ang = k * (2.0f * kPi / 16.0f);
-											bool isBullet2 = (k % 2 == 1);
-											FireAngle(ebullets, lz.x2, lz.y2, ang, 5.5f, 8.5f, isBullet2);
+									if (lz.warnTimer == 0) {
+										if (boss.type == 2) {
+											Novice::PlayAudio(beamSound, false, 0.8f);
+										}
+										if (lz.spawnSpread && !lz.spawnedSpread) {
+											lz.spawnedSpread = true;
+											for (int k = 0; k < 16; k++) {
+												float ang = k * (2.0f * kPi / 16.0f);
+												bool isBullet2 = (k % 2 == 1);
+												FireAngle(ebullets, lz.x2, lz.y2, ang, 5.5f, 8.5f, isBullet2);
+											}
 										}
 									}
 								}
@@ -2785,7 +2859,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
 						for (int i = 0; i < kMaxLasers; i++) lasers[i].active = false;
 
-						if (boss.type == 0 || boss.type == 2|| boss.type == 1) {
+						if (boss.type == 0 || boss.type == 2) {
 							if (!boss.isDying) {
 								boss.isDying = true;
 								boss.dieTimer = 0;
@@ -2855,6 +2929,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 
 							// BGMやループ音を止める
 							if (Novice::IsPlayingAudio(jesseBgmHandle)) Novice::StopAudio(jesseBgmHandle);
+							if (Novice::IsPlayingAudio(stage2BgmHandle)) Novice::StopAudio(stage2BgmHandle);
+							if (Novice::IsPlayingAudio(stage3BgmHandle)) Novice::StopAudio(stage3BgmHandle);
 							if (Novice::IsPlayingAudio(jesseChargeHandle)) Novice::StopAudio(jesseChargeHandle);
 
 							// プレイヤーの中心から四方八方に光の粒をセット
@@ -3564,6 +3640,13 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						0.0f,
 						boss3Color
 					);
+
+					if (isTimeStopPrepWhiteFlash) {
+						float glowCx = boss.x + boss.w * 0.5f;
+						float glowCy = boss.y + boss.h * 0.5f;
+						Circle(glowCx, glowCy, 56.0f, 0xFFFFFF66);
+						Circle(glowCx, glowCy, 32.0f, 0xFFFFFFCC);
+					}
 				}
 				else if (boss.type == 1) {
 					// ステージ2ボスの画像選択
@@ -3634,14 +3717,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						rx += static_cast<float>(kStage2FrameWidth);
 					}
 
-					//// 引き延ばしをやめて、常に等倍サイズで描画する
-					//float drawW = static_cast<float>(kStage2FrameWidth);
-					//float drawH2 = static_cast<float>(kStage2FrameHeight);
-
-					//float spriteDrawX = static_cast<float>(rx) + gShakeX;
-					//float spriteDrawY = static_cast<float>(ry) + gShakeY;
-
-
 					Novice::DrawSpriteRect(
 						static_cast<int>(rx) + gShakeX,
 						static_cast<int>(ry) + gShakeY,
@@ -3655,30 +3730,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						rot,
 						0xFFFFFFFF
 					);
-					if (boss.isDying) {
-						
-						int frameCount = isScreenReversex ? 5 : 4;
-						int frameW = 640 / frameCount; // 4枚なら160px、5枚なら128px
-						int frameIdx = (boss.dieTimer / 8) % frameCount;
-						int srcX = frameIdx * frameW;
-						Novice::DrawSpriteRect(
-							static_cast<int>(boss.x) + gShakeX,
-							static_cast<int>(boss.y) + gShakeY,
-							srcX,
-							0,
-							frameW,
-							96,
-							stage2Tex,
-							1.0f,
-							1.0f,
-							rot,
-							0xFFFFFFFF
-						);
-					
-					}
 				}
 			}
-			
 
 			//ステージ１のエネミー登場時のコウモリ描画
 			for (int i = 0; i < kMaxIntroBats; i++)
@@ -4261,28 +4314,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		}
 		// タイトル画面の描画（td1_2_titlegamen.png + ステージ3浮遊粒子 + 左下スタート案内）
 		if (scene == kTitle) {
-
-			// ステージ3の魔導空間背景（タイトル画面用）
-			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x160D29FF, kFillModeSolid);
-			Novice::DrawBox(0, 180, kScreenW, 240, 0.0f, 0x261442AA, kFillModeSolid);
-			Novice::DrawBox(0, 420, kScreenW, 220, 0.0f, 0x36185888, kFillModeSolid);
-
-			for (int gx = 80; gx < kScreenW; gx += 160) {
-				Novice::DrawLine(gx + gShakeX, 0 + gShakeY, gx + gShakeX, static_cast<int>(groundY) + gShakeY, 0x6644AA28);
-			}
-			for (int gy = 120; gy < static_cast<int>(groundY); gy += 120) {
-				Novice::DrawLine(0 + gShakeX, gy + gShakeY, kScreenW + gShakeX, gy + gShakeY, 0x6644AA28);
-			}
-
-			for (int i = 0; i < 18; i++) {
-				float sx = static_cast<float>((i * 97 + frame * ((i % 2 == 0) ? 1 : -1) / 2) % kScreenW);
-				if (sx < 0.0f) sx += kScreenW;
-				float sy = static_cast<float>(60 + ((i * 61) % 520)) + sinf(frame * 0.04f + i * 0.9f) * 14.0f;
-				float sr = 2.0f + static_cast<float>(i % 3) * 1.5f;
-				unsigned int starCol = (i % 2 == 0) ? 0xBB77FF66 : 0x55EEFF66;
-				Novice::DrawEllipse(static_cast<int>(sx) + gShakeX, static_cast<int>(sy) + gShakeY, static_cast<int>(sr), static_cast<int>(sr), 0.0f, starCol, kFillModeSolid);
-			}
-
 			Novice::DrawSprite(
 				0,
 				0,
@@ -4293,11 +4324,20 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				0xFFFFFFFF
 			);
 
+			for (int i = 0; i < 18; i++) {
+				float sx = static_cast<float>((i * 97 + frame * ((i % 2 == 0) ? 1 : -1) / 2) % kScreenW);
+				if (sx < 0.0f) sx += kScreenW;
+				float sy = static_cast<float>(60 + ((i * 61) % 520)) + sinf(frame * 0.04f + i * 0.9f) * 14.0f;
+				float sr = 2.0f + static_cast<float>(i % 3) * 1.5f;
+				unsigned int starCol = (i % 2 == 0) ? 0xBB77FF66 : 0x55EEFF66;
+				Novice::DrawEllipse(static_cast<int>(sx), static_cast<int>(sy), static_cast<int>(sr), static_cast<int>(sr), 0.0f, starCol, kFillModeSolid);
+			}
+
 			if ((frame / 30) % 2 == 0)
 			{
 				const char* startText = "PRESS A OR SPACE TO START";
-				int startX = 250;
-				int startY = 530;
+				int startX = 40;
+				int startY = 650;
 				GetFont().Draw(startX + 2, startY + 2, startText, 0x000000CC);
 				GetFont().Printf(startX, startY, "%s", startText);
 				GetFont().Printf(startX + 1, startY, "%s", startText);
