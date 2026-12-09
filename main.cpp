@@ -741,6 +741,16 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	const int kMeteorFrameWidth = 64;
 	const int kMeteorFrameHeight = 64;
 
+
+	//ステージ２用の網￥二メーション用の関数
+	const int kStage2FrameWidth = 64;
+	const int kStage2FrameHeight = 96;
+	const int kStage2FrameCount = 4;
+	const int kStage2AnimSpeed = 8;
+	int stage2AnimFrame = 0;
+	int stage2AnimTimer = 0;
+
+
 	//チュートリアルのサンドバックリソース
 	int punchingBagTexture = Novice::LoadTexture("./Resources/images/punchingBag.png");
 	//ポーズ用のリソース
@@ -773,19 +783,24 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	//==================================================
 	//ステージ2のエネミー
 	//==================================================
-	/*
 	int stage2bossLwork = Novice::LoadTexture("./Resources/images/enemy2Lwork.png");
 	int stage2bossRwork = Novice::LoadTexture("./Resources/images/enemy2Rwork.png");
-
+	int stage2bossLatteck = Novice::LoadTexture("./Resources/images/TDenemy Lattack.png");
+	int  stage2bossRatteck = Novice::LoadTexture("./Resources/images/TDenemy Rattack.png");
 	///チャージ兼リバース攻撃待機
-	int stage2bosschange =Novice::LoadTexture("./Resources/images/enemy2change.png");
-
-
+	int stage2bosschange = Novice::LoadTexture("./Resources/images/enemy2change.png");
 
 	///エネミー２リバース後
 	int stage2bossReversedLwork = Novice::LoadTexture("./Resources/images/enemy2reversLwork.png");
 	int stage2bossReversedRwork = Novice::LoadTexture("./Resources/images/enemy2revarsRwork.png");
-	*/
+	int  stage2bossReversedatteck = Novice::LoadTexture("./Resources/images/TD enemy cangeattack.png");
+
+	//始末したときのあれ(リバース時）
+	int stage2reversLbossDeath = Novice::LoadTexture("./Resources/images/TDenemy2det.png");
+	int stage2reversRbossDeath = Novice::LoadTexture("./Resources/images/TDenemy2Rdet.png");
+	//通常時の
+	int  stage2bossDeath = Novice::LoadTexture("./Resources/images/TDenemy1dowmn.png");
+
 	//=================================================
 	// BGM
 	// =================================================
@@ -3227,7 +3242,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		//アニメーション更新
 		//==================================================
 		// プレイヤー歩行アニメーション（1〜4枚目：index 0〜3 のループ）
-		if (!isPaused) {
+		if (!isPaused) 
+		{
 			if ((scene == kPlay || (scene == kTutorial && !tut.isMsgOpen)) && player.onGround && fabsf(player.vx) > 0.1f && player.atkTimer == 0) {
 				playerWalkAnimTimer++;
 				if (playerWalkAnimTimer >= kPlayerAnimSpeed) {
@@ -3256,6 +3272,12 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				batAnimTimer = 0;
 				batAnimFrame = (batAnimFrame + 1) % kBatFrameCount;
 			}
+			stage2AnimTimer++;
+			if (stage2AnimTimer >= kStage2AnimSpeed) {
+				stage2AnimTimer = 0;
+				stage2AnimFrame = (stage2AnimFrame + 1) % kStage2FrameCount;
+			}
+		
 		}
 		//==================================================
 		//描画処理
@@ -3597,7 +3619,8 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				}
 				else if (boss.type == 1) {
 					// ステージ2ボスの画像選択
-					int stage2Tex = stage2bossLwork;
+					int stage2Tex = stage2bossRwork;
+					bool flipX = false;
 
 					// 撃破・ブレイク中
 					if (boss.isBroken || boss.isDying) {
@@ -3630,27 +3653,55 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					else if (boss.state == 3 || boss.state == 5) {
 						stage2Tex = stage2bosschange;
 					}
-					// 通常待機・移動
+					// 通常待機・歩行（添付の 256x96 / 4コマ画像を歩行に使う場合）
 					else {
-						stage2Tex = (boss.dir == 1)
-							? stage2bossRwork
-							: stage2bossLwork;
+						stage2Tex = (boss.dir == 1) ? stage2bossRwork : stage2bossLwork;
+						flipX = false; // 画像自体が左右別なら反転フラグはオフでOK
+					}
+				
+					// 現在のコマ番号（歩行中は4コマループ、それ以外は0コマ目）
+					bool isWalking = (!boss.isBroken && !boss.isDying && boss.state != 2 && boss.state != 3 && boss.state != 4 && boss.state != 5 && boss.state != 6);
+					int drawFrame = isWalking ? stage2AnimFrame : 0;
+
+					// 当たり判定(140x140)の足元・中心に合わせて64x96を描画
+					float spriteDrawX = boss.x + (boss.w - kStage2FrameWidth) * 0.5f;
+					float spriteDrawY = (drawY + drawH) - kStage2FrameHeight;
+
+					float rx = ReverseX(spriteDrawX, static_cast<float>(kStage2FrameWidth));
+					float ry = ReverseY(spriteDrawY, static_cast<float>(kStage2FrameHeight));
+
+					float rot = 0.0f;
+					if (isScreenReversex && isScreenReversey) {
+						rot = kPi;
+						rx += static_cast<float>(kStage2FrameWidth);
+						ry += static_cast<float>(kStage2FrameHeight);
+					}
+					else {
+						ry = spriteDrawY;
 					}
 
-					// 画面反転にも対応して描画
-					float drawX = ReverseX(boss.x, boss.w);
-					float spriteY = ReverseY(drawY, drawH);
+					float uvW = 1.0f / static_cast<float>(kStage2FrameCount);
+					if (flipX) {
+						uvW = -uvW;
+						rx += static_cast<float>(kStage2FrameWidth);
+					}
 
-					Novice::DrawSprite(
-						static_cast<int>(drawX) + gShakeX,
-						static_cast<int>(spriteY) + gShakeY,
+					Novice::DrawSpriteRect(
+						static_cast<int>(rx) + gShakeX,
+						static_cast<int>(ry) + gShakeY,
+						drawFrame * kStage2FrameWidth,
+						0,
+						kStage2FrameWidth,
+						kStage2FrameHeight,
 						stage2Tex,
+						uvW,
 						1.0f,
-						1.0f,
-						0.0f,
+						rot,
 						0xFFFFFFFF
 					);
-					}
+				}
+			}
+			
 			//ステージ１のエネミー登場時のコウモリ描画
 			for (int i = 0; i < kMaxIntroBats; i++)
 			{
@@ -4319,6 +4370,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						shadowColor
 					);
 				}
+			
 				else if (i == 1) {
 					// ステージ2用のシルエット画像
 					// Novice::DrawSprite(...);
