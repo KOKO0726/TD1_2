@@ -803,6 +803,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	//通常時の
 	int  stage2bossDeath = Novice::LoadTexture("./Resources/images/TDenemy1dowmn.png");
 
+	//影
+	int stage2shadw = Novice::LoadTexture("./Resources/images/shadw2.png");
+
 	//=================================================
 	// BGM
 	// =================================================
@@ -4403,8 +4406,25 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				}
 
 				else if (i == 1) {
+					float spriteScale = 1.0f * (scaleX < scaleY ? scaleX : scaleY);
+					int imgW = static_cast<int>(64 * spriteScale);
+					int imgH = static_cast<int>(96 * spriteScale);
+					int drawX = centerX - imgW / 2;
+					int drawY = boxY + (boxH - imgH) / 2 + static_cast<int>(-30 * scaleY);
+
 					// ステージ2用のシルエット画像
-					// Novice::DrawSprite(...);
+					 Novice::DrawSprite(
+						 drawX - 20,
+						 drawY - 50,
+						 stage2shadw,
+						 static_cast<float>(spriteScale * 1.5),
+						 static_cast<float>(spriteScale * 1.5),
+						 0.0f,
+						 shadowColor
+					 );
+
+					 
+					 
 				}
 				else if (i == 2) {
 					// ステージ3用のシルエット画像
