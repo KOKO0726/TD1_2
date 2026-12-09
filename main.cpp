@@ -759,19 +759,25 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	//==================================================
 	//ステージ2のエネミー
 	//==================================================
-	/*
-	int stage2bossLwork = Novice::LoadTexture("./Resources/images/enemy2Lwork.png");
-	int stage2bossRwork = Novice::LoadTexture("./Resources/images/enemy2Rwork.png");
+	//
+	//int stage2bossLwork = Novice::LoadTexture("./Resources/images/enemy2Lwork.png");
+	//int stage2bossRwork = Novice::LoadTexture("./Resources/images/enemy2Rwork.png");
+	//int stage2bossLatteck = Novice::LoadTexture("./Resources/images/TDenemy Lattack.png");
+	//int  stage2bossRatteck = Novice::LoadTexture("./Resources/images/TDenemy Rattack.png");
+	/////チャージ兼リバース攻撃待機
+	//int stage2bosschange =Novice::LoadTexture("./Resources/images/enemy2change.png");
 
-	///チャージ兼リバース攻撃待機
-	int stage2bosschange =Novice::LoadTexture("./Resources/images/enemy2change.png");
+	/////エネミー２リバース後
+	//int stage2bossReversedLwork = Novice::LoadTexture("./Resources/images/enemy2reversLwork.png");
+	//int stage2bossReversedRwork = Novice::LoadTexture("./Resources/images/enemy2revarsRwork.png");
+	//int  stage2bossReversedatteck = Novice::LoadTexture("./Resources/images/TD enemy cangeattack.png");
 
+	////始末したときのあれ(リバース時）
+	//int stage2reversLbossDeath = Novice::LoadTexture("./Resources/images/TDenemy2det.png");
+	//int stage2reversRbossDeath = Novice::LoadTexture("./Resources/images/TDenemy2Rdet.png");
+ //     //通常時の
+	//int  stage2bossDeath = Novice::LoadTexture("./Resources/images/TDenemy1dowmn.png");
 
-
-	///エネミー２リバース後
-	int stage2bossReversedLwork = Novice::LoadTexture("./Resources/images/enemy2reversLwork.png");
-	int stage2bossReversedRwork = Novice::LoadTexture("./Resources/images/enemy2revarsRwork.png");
-	*/
 	//=================================================
 	// BGM
 	// =================================================
