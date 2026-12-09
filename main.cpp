@@ -515,7 +515,7 @@ static void ResetGame(Player& pl, EBullet* ebullets, Laser* lasers, Boss& boss, 
 	}
 	else {
 		boss.w = 140.0f;
-		boss.h = 140.0f;
+		boss.h = 100.0f;
 	}
 	boss.x = 1000.0f;
 	boss.y = groundY - boss.h;
