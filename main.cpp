@@ -696,6 +696,9 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	//==================================================
 	// 画像読み込み
 	//==================================================
+	// タイトル画面画像（1280x720）
+	int titleScreenTexture = Novice::LoadTexture("./Resources/images/td1_2_titlegamen.png");
+
 	// プレイヤーの左右向きスプライトシート（1コマ 128x92 × 6枚）
 	int rightPlayerSheetTexture = Novice::LoadTexture("./Resources/images/td1_2_right_player-Sheet.png");
 	int leftPlayerSheetTexture = Novice::LoadTexture("./Resources/images/td1_2_left_player-Sheet.png");
@@ -774,7 +777,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	int jessegottakendownLeftTexture = Novice::LoadTexture("./Resources/images/jessegottakendownLeft.png");
 	int jessegottakendownRightTexture = Novice::LoadTexture("./Resources/images/jessegottakendownRight.png");
 	int jesseshadowTexture = Novice::LoadTexture("./Resources/images/jesseshadow.png");
-	int jesseflyTexture = Novice::LoadTexture("./Resources/images/jessefly.png");
 	int scaffoldTexture = Novice::LoadTexture("./Resources/images/scaffold.png");
 	int backGroundTexture = Novice::LoadTexture("./Resources/images/background.png");
 	int groundTexture = Novice::LoadTexture("./Resources/images/ground.png");
@@ -886,21 +888,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	IntroParticle introParticles[kMaxIntroParticles] = {};
 	int introRingTimer = 0;
 
-	// タイトル隠し演出（Jesse飛行）用変数
-	const int kJesseFlyFrameWidth = 64;
-	const int kJesseFlyFrameHeight = 96;
-	const int kJesseFlyFrameCount = 4;
-	const int kJesseFlyAnimSpeed = 18;
-
-	bool isTitleJesseFlying = false;
-	float titleJesseX = 0.0f;
-	float titleJesseY = 0.0f;
-	float titleJesseBaseY = 0.0f;
-	float titleJesseVx = 0.0f;
-	int titleJesseWaitTimer = 300; // 最初の出現までの待機フレーム（約5秒）
-	int titleJesseAnimFrame = 0;
-	int titleJesseAnimTimer = 0;
-
 	srand(static_cast<unsigned int>(time(nullptr)));
 
 	Platform platforms[kPlatformNum] = {
@@ -1009,47 +996,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 			// 他シーンのBGMが鳴っていたら止める
 			if (Novice::IsPlayingAudio(stageSelectBgmHandle)) {
 				Novice::StopAudio(stageSelectBgmHandle);
-			}
-			//タイトル隠し演出
-			if (!isTitleJesseFlying) {
-				titleJesseWaitTimer--;
-				if (titleJesseWaitTimer <= 0) {
-					isTitleJesseFlying = true;
-					// 50%の確率で左から右、または右から左へ飛ぶ
-					bool fromLeft = (rand() % 2 == 0);
-					if (fromLeft) {
-						titleJesseX = -static_cast<float>(kJesseFlyFrameWidth);
-						titleJesseVx = 4.5f;
-					}
-					else {
-						titleJesseX = static_cast<float>(kScreenW);
-						titleJesseVx = -4.5f;
-					}
-					// Y座標は画面上側〜中央あたり（80〜450）でランダム
-					titleJesseBaseY = static_cast<float>(80 + rand() % 370);
-					titleJesseY = titleJesseBaseY;
-					titleJesseAnimFrame = 0;
-					titleJesseAnimTimer = 0;
-				}
-			}
-			else {
-				// 横移動 ＋ サイン波でふわふわ上下に揺らす
-				titleJesseX += titleJesseVx;
-				titleJesseY = titleJesseBaseY + sinf(frame * 0.08f) * 18.0f;
-
-				// スプライトアニメーション更新
-				titleJesseAnimTimer++;
-				if (titleJesseAnimTimer >= kJesseFlyAnimSpeed) {
-					titleJesseAnimTimer = 0;
-					titleJesseAnimFrame = (titleJesseAnimFrame + 1) % kJesseFlyFrameCount;
-				}
-
-				// 画面外に完全に抜けたらリセットして次の出現まで待機（約8〜15秒）
-				if ((titleJesseVx > 0.0f && titleJesseX > kScreenW + 20.0f) ||
-					(titleJesseVx < 0.0f && titleJesseX < -kJesseFlyFrameWidth - 20.0f)) {
-					isTitleJesseFlying = false;
-					titleJesseWaitTimer = 480 + rand() % 420;
-				}
 			}
 
 			// スタート受付（暗転中以外）
@@ -3242,7 +3188,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		//アニメーション更新
 		//==================================================
 		// プレイヤー歩行アニメーション（1〜4枚目：index 0〜3 のループ）
-		if (!isPaused) 
+		if (!isPaused)
 		{
 			if ((scene == kPlay || (scene == kTutorial && !tut.isMsgOpen)) && player.onGround && fabsf(player.vx) > 0.1f && player.atkTimer == 0) {
 				playerWalkAnimTimer++;
@@ -3277,7 +3223,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				stage2AnimTimer = 0;
 				stage2AnimFrame = (stage2AnimFrame + 1) % kStage2FrameCount;
 			}
-		
+
 		}
 		//==================================================
 		//描画処理
@@ -3353,56 +3299,58 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0xFF222200 | tintAlpha, kFillModeSolid);
 			}
 		}
-		else
+		else if (scene != kTitle)
 		{
-			// タイトル画面などのデフォルト背景
+			// デフォルト背景
 			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x1B1F3BFF, kFillModeSolid);
 		}
 
-		for (int i = 0; i < displayPlatformNum; i++)
-		{
-			float h = (i == 0) ? (kScreenH - platforms[i].y) : 20.0f;
-
-			if (scene == kTutorial) {
-				// チュートリアル用の床
-				Rect(platforms[i].x, platforms[i].y, platforms[i].w, h, (i == 0) ? 0x8A7528FF : 0xD4B83CFF);
-			}
-			else if (displayStage == 0 && i == 0)
+		if (scene != kTitle) {
+			for (int i = 0; i < displayPlatformNum; i++)
 			{
-				Novice::DrawSprite(
-					static_cast<int>(platforms[i].x) + gShakeX,
-					static_cast<int>(platforms[i].y) + gShakeY,
-					groundTexture,
-					1.0f,
-					1.0f,
-					0.0f,
-					0xFFFFFFFF
-				);
-			}
-			else if (displayStage == 0 && i > 0) {
-				Novice::DrawSprite(
-					static_cast<int>(platforms[i].x) + gShakeX,
-					static_cast<int>(platforms[i].y) + gShakeY,
-					scaffoldTexture,
-					1.0f,
-					1.0f,
-					0.0f,
-					0xFFFFFFFF
-				);
-			}
-			else if (displayStage == 2 && i == 0) {
-				Novice::DrawSprite(
-					static_cast<int>(platforms[i].x) + gShakeX,
-					static_cast<int>(platforms[i].y) + gShakeY,
-					stage3FloorTexture,
-					1.0f,
-					1.0f,
-					0.0f,
-					0xFFFFFFFF
-				);
-			}
-			else {
-				Rect(platforms[i].x, platforms[i].y, platforms[i].w, h, (i == 0) ? 0x3E6B48FF : 0x8B6B4AFF);
+				float h = (i == 0) ? (kScreenH - platforms[i].y) : 20.0f;
+
+				if (scene == kTutorial) {
+					// チュートリアル用の床
+					Rect(platforms[i].x, platforms[i].y, platforms[i].w, h, (i == 0) ? 0x8A7528FF : 0xD4B83CFF);
+				}
+				else if (displayStage == 0 && i == 0)
+				{
+					Novice::DrawSprite(
+						static_cast<int>(platforms[i].x) + gShakeX,
+						static_cast<int>(platforms[i].y) + gShakeY,
+						groundTexture,
+						1.0f,
+						1.0f,
+						0.0f,
+						0xFFFFFFFF
+					);
+				}
+				else if (displayStage == 0 && i > 0) {
+					Novice::DrawSprite(
+						static_cast<int>(platforms[i].x) + gShakeX,
+						static_cast<int>(platforms[i].y) + gShakeY,
+						scaffoldTexture,
+						1.0f,
+						1.0f,
+						0.0f,
+						0xFFFFFFFF
+					);
+				}
+				else if (displayStage == 2 && i == 0) {
+					Novice::DrawSprite(
+						static_cast<int>(platforms[i].x) + gShakeX,
+						static_cast<int>(platforms[i].y) + gShakeY,
+						stage3FloorTexture,
+						1.0f,
+						1.0f,
+						0.0f,
+						0xFFFFFFFF
+					);
+				}
+				else {
+					Rect(platforms[i].x, platforms[i].y, platforms[i].w, h, (i == 0) ? 0x3E6B48FF : 0x8B6B4AFF);
+				}
 			}
 		}
 
@@ -3658,7 +3606,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						stage2Tex = (boss.dir == 1) ? stage2bossRwork : stage2bossLwork;
 						flipX = false; // 画像自体が左右別なら反転フラグはオフでOK
 					}
-				
+
 					// 現在のコマ番号（歩行中は4コマループ、それ以外は0コマ目）
 					bool isWalking = (!boss.isBroken && !boss.isDying && boss.state != 2 && boss.state != 3 && boss.state != 4 && boss.state != 5 && boss.state != 6);
 					int drawFrame = isWalking ? stage2AnimFrame : 0;
@@ -3701,7 +3649,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					);
 				}
 			}
-			
+
 			//ステージ１のエネミー登場時のコウモリ描画
 			for (int i = 0; i < kMaxIntroBats; i++)
 			{
@@ -4281,35 +4229,48 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 				GetFont().Printf(selX - 45, selY + itemH / 2 - 12, ">>");
 			}
 		}
-		//タイトルでキャラクターが飛ぶ
+		// タイトル画面の描画（td1_2_titlegamen.png + ステージ3浮遊粒子 + 左下スタート案内）
 		if (scene == kTitle) {
-			if (isTitleJesseFlying) {
 
-				float scaleX = (titleJesseVx < 0.0f) ? -1.0f : 1.0f;
-				int drawX = static_cast<int>(titleJesseX);
-				if (scaleX < 0.0f) {
-					drawX += kJesseFlyFrameWidth;
-				}
+			// ステージ3の魔導空間背景（タイトル画面用）
+			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x160D29FF, kFillModeSolid);
+			Novice::DrawBox(0, 180, kScreenW, 240, 0.0f, 0x261442AA, kFillModeSolid);
+			Novice::DrawBox(0, 420, kScreenW, 220, 0.0f, 0x36185888, kFillModeSolid);
 
-				Novice::DrawSpriteRect(
-					drawX,
-					static_cast<int>(titleJesseY),
-					titleJesseAnimFrame * kJesseFlyFrameWidth,
-					0,
-					kJesseFlyFrameWidth,
-					kJesseFlyFrameHeight,
-					jesseflyTexture,
-					(1.0f / static_cast<float>(kJesseFlyFrameCount)) * scaleX,
-					1.0f,
-					0.0f,
-					0xFFFFFFFF
-				);
+			for (int gx = 80; gx < kScreenW; gx += 160) {
+				Novice::DrawLine(gx + gShakeX, 0 + gShakeY, gx + gShakeX, static_cast<int>(groundY) + gShakeY, 0x6644AA28);
+			}
+			for (int gy = 120; gy < static_cast<int>(groundY); gy += 120) {
+				Novice::DrawLine(0 + gShakeX, gy + gShakeY, kScreenW + gShakeX, gy + gShakeY, 0x6644AA28);
 			}
 
-			PrintfCenter(640, 150, "=== BOSS BATTLE ===");
+			for (int i = 0; i < 18; i++) {
+				float sx = static_cast<float>((i * 97 + frame * ((i % 2 == 0) ? 1 : -1) / 2) % kScreenW);
+				if (sx < 0.0f) sx += kScreenW;
+				float sy = static_cast<float>(60 + ((i * 61) % 520)) + sinf(frame * 0.04f + i * 0.9f) * 14.0f;
+				float sr = 2.0f + static_cast<float>(i % 3) * 1.5f;
+				unsigned int starCol = (i % 2 == 0) ? 0xBB77FF66 : 0x55EEFF66;
+				Novice::DrawEllipse(static_cast<int>(sx) + gShakeX, static_cast<int>(sy) + gShakeY, static_cast<int>(sr), static_cast<int>(sr), 0.0f, starCol, kFillModeSolid);
+			}
+
+			Novice::DrawSprite(
+				0,
+				0,
+				titleScreenTexture,
+				1.0f,
+				1.0f,
+				0.0f,
+				0xFFFFFFFF
+			);
+
 			if ((frame / 30) % 2 == 0)
 			{
-				PrintfCenter(640, 360, "PRESS A OR SPACE TO START");
+				const char* startText = "PRESS A OR SPACE TO START";
+				int startX = 250;
+				int startY = 530;
+				GetFont().Draw(startX + 2, startY + 2, startText, 0x000000CC);
+				GetFont().Printf(startX, startY, "%s", startText);
+				GetFont().Printf(startX + 1, startY, "%s", startText);
 			}
 		}
 
@@ -4370,7 +4331,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						shadowColor
 					);
 				}
-			
+
 				else if (i == 1) {
 					// ステージ2用のシルエット画像
 					// Novice::DrawSprite(...);
