@@ -3595,17 +3595,62 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						boss3Color
 					);
 				}
-				else {
-					Rect(boss.x, drawY, boss.w, drawH, bodyColor);
+				else if (boss.type == 1) {
+					// ステージ2ボスの画像選択
+					int stage2Tex = stage2bossLwork;
 
-					float eyeY = drawY + 40.0f;
-					float eyeX = (boss.dir == 1) ? boss.x + boss.w - 70.0f : boss.x + 20.0f;
-					Rect(eyeX, eyeY, 20.0f, 20.0f, 0xFFFFFFFF);
-					Rect(eyeX + 30.0f, eyeY, 20.0f, 20.0f, 0xFFFFFFFF);
-					Rect(eyeX + 6.0f, eyeY + 6.0f, 8.0f, 8.0f, 0x000000FF);
-					Rect(eyeX + 36.0f, eyeY + 6.0f, 8.0f, 8.0f, 0x000000FF);
-				}
-			}
+					// 撃破・ブレイク中
+					if (boss.isBroken || boss.isDying) {
+						if (isScreenReversex) {
+							stage2Tex = (boss.dir == 1)
+								? stage2reversRbossDeath
+								: stage2reversLbossDeath;
+						}
+						else {
+							stage2Tex = stage2bossDeath;
+						}
+					}
+					// リバース攻撃中
+					else if (boss.state == 6) {
+						stage2Tex = stage2bossReversedatteck;
+					}
+					// 反転後の通常状態
+					else if (isScreenReversex) {
+						stage2Tex = (boss.dir == 1)
+							? stage2bossReversedRwork
+							: stage2bossReversedLwork;
+					}
+					// 通常時の攻撃
+					else if (boss.state == 2 || boss.state == 4) {
+						stage2Tex = (boss.dir == 1)
+							? stage2bossRatteck
+							: stage2bossLatteck;
+					}
+					// チャージ・リバース前の溜め
+					else if (boss.state == 3 || boss.state == 5) {
+						stage2Tex = stage2bosschange;
+					}
+					// 通常待機・移動
+					else {
+						stage2Tex = (boss.dir == 1)
+							? stage2bossRwork
+							: stage2bossLwork;
+					}
+
+					// 画面反転にも対応して描画
+					float drawX = ReverseX(boss.x, boss.w);
+					float spriteY = ReverseY(drawY, drawH);
+
+					Novice::DrawSprite(
+						static_cast<int>(drawX) + gShakeX,
+						static_cast<int>(spriteY) + gShakeY,
+						stage2Tex,
+						1.0f,
+						1.0f,
+						0.0f,
+						0xFFFFFFFF
+					);
+					}
 			//ステージ１のエネミー登場時のコウモリ描画
 			for (int i = 0; i < kMaxIntroBats; i++)
 			{
