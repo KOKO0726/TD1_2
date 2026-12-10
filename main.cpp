@@ -808,6 +808,12 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 	//影
 	int stage2shadw = Novice::LoadTexture("./Resources/images/shadw2.png");
 
+	//拝啓
+	int stage2back = Novice::LoadTexture("./Resources/images/TDstage2haikei.png");
+
+	//ぶレイク時
+	//int  stage2bossBreak = Novice::LoadTexture("./Resources/images/enemy1break.png");
+
 	//=================================================
 	// BGM
 	// =================================================
@@ -1981,6 +1987,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 							}
 							else if (boss.type == 1) {
 								switch (boss.state) {
+									
 								case 0:
 									if (boss.timer <= 0) {
 										int pick = rand() % 4;
@@ -2003,7 +2010,6 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 									boss.x += boss.dir * 2.5f;
 									boss.timer--;
 									if (boss.timer <= 0) {
-										//boss.state = (rand() % 6 == 0) ? 5 : 6;
 										boss.state = rand() % 4 + 2;
 										if (boss.state == 1) { boss.timer = 30; boss.dir = (pcx > bcx) ? 1 : -1; }
 										else { boss.timer = 25; }
@@ -2033,11 +2039,23 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 										boss.y = groundY - boss.h;
 										boss.vy = 0.0f;
 										shake = 18;
+
+										// 従来の左右衝撃波（パリィで消去）
 										FireEBullet(ebullets, boss.x, groundY - 14.0f, -8.0f, 0.0f, 16.0f, true);
 										FireEBullet(ebullets, boss.x + boss.w, groundY - 14.0f, 8.0f, 0.0f, 16.0f, true);
+
+										// 追加：パリィで反射できる弾（ブレイクゲージを削る用）
+										float hitCx = boss.x + boss.w * 0.5f;
+										float hitCy = boss.y + boss.h * 0.5f;
+										float toPlayer = atan2f((player.y + player.h * 0.5f) - hitCy, (player.x + player.w * 0.5f) - hitCx);
+										FireAngle(ebullets, hitCx, hitCy, toPlayer, 7.5f, 11.0f, false);
+
 										jesseshotHandle = Novice::PlayAudio(jesseshotSound, false, 0.7f);
-										boss.state = 0; boss.timer = 90;
+										boss.state = 0;
+										boss.timer = 90;
 									}
+
+
 									break;
 								case 5:
 									/*boss.timer--;
@@ -2864,7 +2882,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						for (int i = 0; i < kMaxEBullets; i++) ebullets[i].active = false;
 						for (int i = 0; i < kMaxLasers; i++) lasers[i].active = false;
 
-						if (boss.type == 0 || boss.type == 2) {
+						if (boss.type == 0 || boss.type == 2||boss.type==1) {
 							if (!boss.isDying) {
 								boss.isDying = true;
 								boss.dieTimer = 0;
@@ -3346,7 +3364,15 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 		else if (scene != kTitle && displayStage == 1)
 		{
 			// ステージ2の背景
-			Novice::DrawBox(0, 0, kScreenW, kScreenH, 0.0f, 0x3B1B1BFF, kFillModeSolid);
+			Novice::DrawSprite(
+				gShakeX,
+				gShakeY,
+				stage2back,
+				1.0f,
+				1.0f,
+				0.0f,
+				0xFFFFFFFF
+			);
 		}
 		else if (scene != kTitle && displayStage == 2)
 		{
@@ -3586,6 +3612,7 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						spriteColor
 					);
 				}
+
 				else if (boss.type == 2) {
 					// ステージ3ボス専用スプライト描画（左右別シート・1コマ 128x92）
 					// 待機(1)->index 0 / 浮遊(1〜4)->index 0〜3 / ダウン(5)->index 4 / 突撃横(6)->index 5 / 突撃下(7)->index 6
@@ -3657,9 +3684,44 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 					// ステージ2ボスの画像選択
 					int stage2Tex = stage2bossRwork;
 					bool flipX = false;
+					unsigned int drawColor = 0xFFFFFFFF;
 
-					// 撃破・ブレイク中
-					if (boss.isBroken || boss.isDying) {
+					int frameW = kStage2FrameWidth;
+					int frameH = kStage2FrameHeight;
+					int frameCount = kStage2FrameCount;
+
+					// 撃破中（isDying）
+					if (boss.isDying) {
+						if (isScreenReversex) {
+							stage2Tex = (boss.dir == 1)
+								? stage2reversRbossDeath
+								: stage2reversLbossDeath;
+							frameCount = 6;
+							frameW = 640 / 6;
+							frameH = 96;
+						}
+						else {
+							stage2Tex = stage2bossDeath;
+							frameCount = 4;
+							frameW = 512 / 4;
+							frameH = 48;
+						}
+
+						float dieRatio = Clamp(boss.dieTimer / 110.0f, 0.0f, 1.0f);
+						unsigned int dieAlpha = static_cast<unsigned int>((1.0f - dieRatio) * 255.0f);
+						drawColor = (boss.dieTimer % 4 < 2) ? (0xFFFFFF00 | dieAlpha) : (0xCC66FF00 | dieAlpha);
+					}
+					// リバース状態のブレイク時のみ
+					else if (isScreenReversex && boss.isBroken) {
+						stage2Tex = (boss.dir == 1)
+							? stage2reversRbossDeath
+							: stage2reversLbossDeath;
+						frameCount = 6;
+						frameW = 640 / 6;
+						frameH = 96;
+					}
+					// 撃破・ブレイク中（それ以外）
+					else if (boss.isBroken) {
 						if (isScreenReversex) {
 							stage2Tex = (boss.dir == 1)
 								? stage2reversRbossDeath
@@ -3695,49 +3757,59 @@ int WINAPI WinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE, _In_ LPSTR, _In_ int) {
 						flipX = false; // 画像自体が左右別なら反転フラグはオフでOK
 					}
 
-					// 現在のコマ番号（歩行中は4コマループ、それ以外は0コマ目）
-					bool isWalking = (!boss.isBroken && !boss.isDying && boss.state != 2 && boss.state != 3 && boss.state != 4 && boss.state != 5 && boss.state != 6);
-					int drawFrame = isWalking ? stage2AnimFrame : 0;
+					// 現在のコマ番号
+					int drawFrame = 0;
+					if (boss.isDying) {
+						drawFrame = boss.dieTimer / 8;
+						if (drawFrame >= frameCount) {
+							drawFrame = frameCount - 1;
+						}
+					}
+					else {
+						bool isWalking = (!boss.isBroken && boss.state != 2 && boss.state != 3 && boss.state != 4 && boss.state != 5 && boss.state != 6);
+						drawFrame = isWalking ? stage2AnimFrame : 0;
+					}
 
-					// 当たり判定(140x140)の足元・中心に合わせて64x96を描画
-					float spriteDrawX = boss.x + (boss.w - kStage2FrameWidth) * 0.5f;
-					float spriteDrawY = (drawY + drawH) - kStage2FrameHeight;
+					// 当たり判定(140x140)の足元・中心に合わせて描画
+					float spriteDrawX = boss.x + (boss.w - frameW) * 0.5f;
+					float spriteDrawY = (drawY + drawH) - frameH;
 
-					float rx = ReverseX(spriteDrawX, static_cast<float>(kStage2FrameWidth));
-					float ry = ReverseY(spriteDrawY, static_cast<float>(kStage2FrameHeight));
+					float rx = ReverseX(spriteDrawX, static_cast<float>(frameW));
+					float ry = ReverseY(spriteDrawY, static_cast<float>(frameH));
 
 					float rot = 0.0f;
 					if (isScreenReversex && isScreenReversey) {
 						rot = kPi;
-						rx += static_cast<float>(kStage2FrameWidth);
-						ry += static_cast<float>(kStage2FrameHeight);
+						rx += static_cast<float>(frameW);
+						ry += static_cast<float>(frameH);
 					}
 					else {
 						ry = spriteDrawY;
 					}
 
-					float uvW = 1.0f / static_cast<float>(kStage2FrameCount);
+					float uvW = 1.0f / static_cast<float>(frameCount);
 					if (flipX) {
 						uvW = -uvW;
-						rx += static_cast<float>(kStage2FrameWidth);
+						rx += static_cast<float>(frameW);
 					}
 
 					Novice::DrawSpriteRect(
 						static_cast<int>(rx) + gShakeX,
 						static_cast<int>(ry) + gShakeY,
-						drawFrame * kStage2FrameWidth,
+						drawFrame * frameW,
 						0,
-						kStage2FrameWidth,
-						kStage2FrameHeight,
+						frameW,
+						frameH,
 						stage2Tex,
 						uvW,
 						1.0f,
 						rot,
-						0xFFFFFFFF
+						drawColor
 					);
-				}
+					}
 			}
 
+						
 			//ステージ１のエネミー登場時のコウモリ描画
 			for (int i = 0; i < kMaxIntroBats; i++)
 			{
